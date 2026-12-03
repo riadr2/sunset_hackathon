@@ -1,2 +1,2 @@
-# Sunset Project mkdir app
-cd app
+# Sunset Project !!
+
