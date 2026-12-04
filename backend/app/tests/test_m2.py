@@ -210,3 +210,39 @@ def test_ap02_idempotency_key_avoids_duplicates(client):
     r2 = client.post("/api/v1/reservations", json=payload, headers=h)
     assert r2.status_code == 201
     assert r1.json()["id"] == r2.json()["id"]
+
+
+def test_priority_aware_search_exposes_reclaimable_for_higher_priority_only(client):
+    s, e = _unique_slot()
+    d_str = s[:10]
+    t_str = s[11:16]
+    # Student books a Meeting (rank 4) in ELN-43
+    r1 = client.post(
+        "/api/v1/reservations",
+        json={
+            "room_code": "ELN-43",
+            "starts_at": s,
+            "ends_at": e,
+            "usage": "reunion",
+            "effectif": 20,
+            "motive": "Club meeting",
+        },
+        headers={"X-Role": "A1"},
+    )
+    assert r1.status_code == 201
+
+    # Another student searching for usage_libre (rank 5) must NOT see ELN-43
+    sr_low = client.get(
+        "/api/v1/rooms/search",
+        params={"date_from": d_str, "time_from": t_str, "for_usage": "usage_libre", "q": "ELN-43"},
+    ).json()
+    assert len(sr_low["rooms"]) == 0
+
+    # Teacher searching for an examen (rank 2) MUST see ELN-43 tagged reclaimable
+    sr_high = client.get(
+        "/api/v1/rooms/search",
+        params={"date_from": d_str, "time_from": t_str, "for_usage": "examen", "q": "ELN-43"},
+    ).json()
+    assert len(sr_high["rooms"]) == 1
+    assert sr_high["rooms"][0]["reclaimable"] is True
+    assert sr_high["rooms"][0]["occupant_usage"] == "reunion"

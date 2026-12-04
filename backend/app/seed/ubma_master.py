@@ -89,10 +89,11 @@ BLD_NAMES = {u[0]: u[1] for u in SIDI_AMAR_UNITS if u[2] == "batiment"}
 
 TIME_SLOTS_2026 = [
     (8, 0, 9, 30),
-    (9, 45, 11, 15),
-    (11, 30, 13, 0),
-    (14, 0, 15, 30),
-    (15, 45, 17, 15),
+    (9, 30, 11, 0),
+    (11, 0, 12, 30),
+    (13, 0, 14, 30),
+    (14, 30, 16, 0),
+    (16, 0, 17, 30),
 ]
 
 REAL_MODULES = [
@@ -157,9 +158,9 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
     add("AUDIT-GUELLATI", "amphi", "AMPHI", "Auditorium Guellati", 0, "Physique", 220, (1, 1, 1, 1, 1))
 
     # 2. Bloc ELN
-    add("ELN-43", "td_tp", "BLOC-ELN", "Bloc ELN (Électronique)", 2, "Électronique", 45, (1, 0, 1, 0, 1))
-    add("ELN-01", "td_tp", "BLOC-ELN", "Bloc ELN (Électronique)", 0, "Électronique", 42, (1, 0, 1, 1, 1))
-    add("ELN-02", "td_tp", "BLOC-ELN", "Bloc ELN (Électronique)", 0, "Électronique", 42, (1, 0, 1, 1, 1))
+    add("ELN-43", "td", "BLOC-ELN", "Bloc ELN (Électronique)", 2, "Électronique", 45, (1, 0, 1, 0, 1))
+    add("ELN-01", "td", "BLOC-ELN", "Bloc ELN (Électronique)", 0, "Électronique", 42, (1, 0, 1, 1, 1))
+    add("ELN-02", "td", "BLOC-ELN", "Bloc ELN (Électronique)", 0, "Électronique", 42, (1, 0, 1, 1, 1))
 
     # 3. Bloc H (H12 has no TBI)
     for code, dept, fl, tbi in [
@@ -169,7 +170,7 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
         ("H15", "Électronique", 1, 0), ("H16", "Génie Civil", 1, 0),
         ("H17", "Électronique", 1, 0), ("H18", "Électronique", 1, 0),
     ]:
-        add(code, "td_tp", "BLOC-H", "Bloc H", fl, dept, 44, (1, tbi, 1, 1 if fl == 0 else 0, 1))
+        add(code, "td", "BLOC-H", "Bloc H", fl, dept, 44, (1, tbi, 1, 1 if fl == 0 else 0, 1))
 
     # 4. Bloc J
     for code, dept in [
@@ -178,7 +179,7 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
         ("J19", "Génie des Procédés"), ("J20", "Électrotechnique"), ("J22", "Génie Civil"),
         ("J24", "Électronique"), ("J25", "Électronique"),
     ]:
-        add(code, "td_tp", "BLOC-J", "Bloc J", 1 if code <= "J15" else 2, dept, 42, (1, 0, 1, 0, 1))
+        add(code, "td", "BLOC-J", "Bloc J", 1 if code <= "J15" else 2, dept, 42, (1, 0, 1, 0, 1))
 
     # 5. Bloc A (AG-A)
     for num, dept in [
@@ -187,12 +188,12 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
         (16, "Génie Mécanique"), (17, "Génie Civil"), (18, "Génie Civil"), (19, "Génie Civil"),
         (22, "Génie des Procédés"), (23, "Génie des Procédés"),
     ]:
-        add(f"AG-A-{num:02d}", "td_tp", "BLOC-A", "Bloc A (AG-A)", 0 if num < 10 else 1 if num < 18 else 2, dept, 45, (1, 0, 1, 1 if num < 10 else 0, 1))
+        add(f"AG-A-{num:02d}", "td", "BLOC-A", "Bloc A (AG-A)", 0 if num < 10 else 1 if num < 18 else 2, dept, 45, (1, 0, 1, 1 if num < 10 else 0, 1))
 
     # 6. Bloc B (AG-B)
     for num in range(1, 28):
         dept = "Génie Civil" if num in (10, 11, 12, 13, 14, 15, 16) else "Électronique" if num >= 19 else "EC Sciences et Technologie"
-        add(f"AG-B-{num:02d}", "td_tp", "BLOC-B", "Bloc B (AG-B)", 0 if num <= 9 else 1 if num <= 18 else 2, dept, 46, (1, 1 if num in (12, 13) else 0, 1, 1 if num <= 9 else 0, 1))
+        add(f"AG-B-{num:02d}", "td", "BLOC-B", "Bloc B (AG-B)", 0 if num <= 9 else 1 if num <= 18 else 2, dept, 46, (1, 1 if num in (12, 13) else 0, 1, 1 if num <= 9 else 0, 1))
 
     # 7. Bloc C (ST, Électromécanique, C14 Aménagement FST)
     for code, dept in [
@@ -205,7 +206,7 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
         ("C22", "Électromécanique"), ("C23", "Électromécanique"),
         ("C24", "Électromécanique"), ("C25", "Électromécanique"),
     ]:
-        add(code, "td_tp", "BLOC-C", "Bloc C (ST)", 0 if code < "C14" else 1, dept, 40, (1, 0, 1, 1 if code < "C14" else 0, 1))
+        add(code, "td", "BLOC-C", "Bloc C (ST)", 0 if code < "C14" else 1, dept, 40, (1, 0, 1, 1 if code < "C14" else 0, 1))
 
     # 8. Bloc D (ST, D16 Mines FST, D31 Maths FS)
     for code, dept in [
@@ -215,7 +216,7 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
         ("D07", "EC Sciences et Technologie"), ("D08", "EC Sciences et Technologie"),
         ("D16", "Mines"), ("D31", "Mathématiques"),
     ]:
-        add(code, "td_tp", "BLOC-D", "Bloc D (ST)", 0 if code <= "D08" else 1, dept, 40, (1, 0, 1, 1 if code <= "D08" else 0, 1))
+        add(code, "td", "BLOC-D", "Bloc D (ST)", 0 if code <= "D08" else 1, dept, 40, (1, 0, 1, 1 if code <= "D08" else 0, 1))
 
     # 9. Bloc G (Mécanique & Physique)
     for code, dept in [
@@ -225,7 +226,7 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
         ("G-19", "Génie Mécanique"), ("G-22", "Génie Mécanique"), ("G-23", "Génie Mécanique"),
         ("G-24", "Génie Mécanique"), ("G-28", "Génie Mécanique"), ("G-33", "Génie Mécanique"),
     ]:
-        add(code, "td_tp", "BLOC-G", "Bloc G (Mécanique)", 0 if code <= "G-10" else 1, dept, 42, (1, 0, 1, 1 if code <= "G-10" else 0, 1))
+        add(code, "td", "BLOC-G", "Bloc G (Mécanique)", 0 if code <= "G-10" else 1, dept, 42, (1, 0, 1, 1 if code <= "G-10" else 0, 1))
 
     # 10. Real Split Sciences Blocs: I, K, MI, S, SNV
     for code, dept in [
@@ -234,28 +235,28 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
         ("I-14", "Sciences de la Mer"), ("I-15", "TC Sciences de la Matière"),
         ("I-16", "TC Sciences de la Matière"),
     ]:
-        add(code, "td_tp", "BLOC-I", "Bloc I (Sciences)", 1, dept, 44, (1, 0, 1, 0, 1))
+        add(code, "td", "BLOC-I", "Bloc I (Sciences)", 1, dept, 44, (1, 0, 1, 0, 1))
 
     for num in [2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]:
-        add(f"K{num:02d}", "td_tp", "BLOC-K", "Bloc K (Biologie)", 0 if num < 10 else 1, "Biologie", 40, (1, 0, 1, 1 if num < 10 else 0, 1))
+        add(f"K{num:02d}", "td", "BLOC-K", "Bloc K (Biologie)", 0 if num < 10 else 1, "Biologie", 40, (1, 0, 1, 1 if num < 10 else 0, 1))
 
     for num in [2, 3, 4, 5, 6, 7, 8, 9]:
-        add(f"MI{num}", "td_tp", "BLOC-MI", "Bloc MI (Maths)", 1, "Mathématiques" if num in (3, 7) else "TC SNV (2e année)", 42, (1, 0, 1, 0, 1))
+        add(f"MI{num}", "td", "BLOC-MI", "Bloc MI (Maths)", 1, "Mathématiques" if num in (3, 7) else "TC SNV (2e année)", 42, (1, 0, 1, 0, 1))
 
     for num in [1, 3, 4, 5, 6, 10, 11, 12, 13, 14, 16, 18, 19, 20, 21, 22, 23, 26, 27, 28, 29, 30, 31, 32, 33, 36, 40, 41, 42, 44, 45, 46, 47, 51, 55, 56, 57, 59]:
         dept = "Architecture" if num in (10, 11, 12) else "Biochimie" if num in (23, 29, 30, 51, 59) else "TC SNV (1re année)"
-        add(f"S-{num:02d}", "td_tp", "BLOC-S", "Bloc S", 0 if num <= 15 else 1 if num <= 35 else 2, dept, 40, (1, 0, 1, 1 if num <= 15 else 0, 1))
+        add(f"S-{num:02d}", "td", "BLOC-S", "Bloc S", 0 if num <= 15 else 1 if num <= 35 else 2, dept, 40, (1, 0, 1, 1 if num <= 15 else 0, 1))
 
     for num in [1, 2, 3, 4, 5, 7, 8, 10]:
-        add(f"SNV{num:02d}", "td_tp", "BLOC-SNV", "Bloc SNV (Sciences)", 0 if num <= 5 else 1, "TC SNV (1re année)" if num >= 7 else "Biochimie", 40, (1, 0, 1, 1 if num <= 5 else 0, 1))
+        add(f"SNV{num:02d}", "td", "BLOC-SNV", "Bloc SNV (Sciences)", 0 if num <= 5 else 1, "TC SNV (1re année)" if num >= 7 else "Biochimie", 40, (1, 0, 1, 1 if num <= 5 else 0, 1))
 
     # 11. Teaching Labs & Computing Rooms
     for num in [1, 2, 3]:
-        add(f"INFO-0{num}", "labo", "LAB", "Salles Info (TP)", 0, "Informatique", 30, (1, 1, 1, 1, 1))
+        add(f"INFO-0{num}", "tp", "LAB", "Salles Info (TP)", 0, "Informatique", 30, (1, 1, 1, 1, 1))
 
     for num in [1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 18]:
         dept = "Génie des Procédés" if num in (4, 7, 8, 12, 13, 14) else "Électronique"
-        add(f"LAB-{num:02d}", "labo", "LAB", "Laboratoires Pédagogiques", 0 if num <= 6 else 1, dept, 26, (1 if num <= 4 else 0, 0, 1, 1 if num <= 6 else 0, 1))
+        add(f"LAB-{num:02d}", "tp", "LAB", "Laboratoires Pédagogiques", 0 if num <= 6 else 1, dept, 26, (1 if num <= 4 else 0, 0, 1, 1 if num <= 6 else 0, 1))
 
     for code, dept, bloc in [
         ("LABO-1", "Chimie", "Laboratoires Chimie"), ("LABO-2", "Physique", "Laboratoires Physique"),
@@ -277,7 +278,8 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
         ("LABO-LABGED", "Informatique", "Labo Recherche LABGED"), ("LABO-LASE", "Informatique", "Labo Recherche LASE"),
         ("LABO-LISCO", "Informatique", "Labo Recherche LISCO"), ("LABO-LRS", "Informatique", "Labo Recherche LRS"),
     ]:
-        add(code, "labo", "LAB", bloc, 1, dept, 24, (1 if "LRI" in code else 0, 1 if "LRI" in code else 0, 1, 0, 1))
+        is_research = any(k in code for k in ("LRI", "LABGED", "LASE", "LISCO", "LRS", "LMRS"))
+        add(code, "labo" if is_research else "tp", "LAB", bloc, 1, dept, 24, (1 if "LRI" in code else 0, 1 if "LRI" in code else 0, 1, 0, 1))
 
     # 12. Central Campus Facilities
     add("REU-CRSICT", "reunion", "BLOC-CENTRAL", "Pôle Central (CRSICT)", 1, "CRSICT", 18, (1, 1, 1, 1, 1))

@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import MaintenanceTicket, Reservation, Room
+from app.models import MaintenanceTicket, PriorityRule, Reservation, Room
 
 EQ_KEYS = ("vp", "tbi", "clim", "pmr", "reseau")
 EQ_COLS = {
@@ -20,8 +20,10 @@ EQ_COLS = {
 }
 TYPE_LABELS = {
     "amphi": "Amphithéâtre",
+    "td": "Salle TD",
+    "tp": "Salle TP",
     "td_tp": "TD/TP",
-    "labo": "Laboratoire pédagogique",
+    "labo": "Laboratoire de recherche",
     "reunion": "Salle de réunion",
     "visio": "Visioconférence",
     "sport": "Espace sportif",
@@ -98,6 +100,7 @@ def search_rooms(
     faculty: str = "",
     department: str = "",
     bloc: str = "",
+    for_usage: str = "",
     slot: tuple[datetime, datetime] | None = None,
     query: str = "",
     free_now_only: bool = False,
@@ -107,7 +110,13 @@ def search_rooms(
 
     stmt = select(Room)
     if types:
-        stmt = stmt.where(Room.space_type.in_(types))
+        expanded_types = []
+        for tp_item in types:
+            if tp_item == "td_tp":
+                expanded_types.extend(["td", "tp", "td_tp"])
+            else:
+                expanded_types.append(tp_item)
+        stmt = stmt.where(Room.space_type.in_(expanded_types))
     if min_capacity > 0:
         stmt = stmt.where(Room.capacity_max >= min_capacity)
     for k in (equipment or []):
@@ -157,15 +166,13 @@ def search_rooms(
     for lst in res_by_room.values():
         lst.sort(key=lambda x: as_utc(x.starts_at))
 
-    # Batch 2: slot overlap set if slot provided
-    busy_in_slot: set[str] = set()
+    # Batch 2: slot overlaps + priority ranks for priority-aware search
+    slot_clashes: dict[str, list[Reservation]] = {}
     if slot:
         s_start, s_end = slot
-        busy_in_slot = set(
+        clash_rows = list(
             db.execute(
-                select(Reservation.room_code)
-                .distinct()
-                .where(
+                select(Reservation).where(
                     Reservation.room_code.in_(room_codes),
                     Reservation.status.in_(BLOCKING),
                     Reservation.starts_at < s_end,
@@ -173,6 +180,14 @@ def search_rooms(
                 )
             ).scalars()
         )
+        for cr in clash_rows:
+            slot_clashes.setdefault(cr.room_code, []).append(cr)
+    busy_in_slot = set(slot_clashes.keys())
+
+    ranks = {"cours_regulier": 1, "examen": 2, "evenement": 3, "reunion": 4, "usage_libre": 5}
+    for pr in db.execute(select(PriorityRule)).scalars():
+        ranks[pr.usage_type] = pr.rank
+    req_rank = ranks.get(for_usage, 5) if for_usage else 5
 
     # Batch 3: active open tickets count
     tk_rows = db.execute(
@@ -193,14 +208,26 @@ def search_rooms(
         future_after_now = [rv for rv in upcoming if as_utc(rv.starts_at) > now]
         next_busy = future_after_now[0].starts_at if future_after_now else None
 
+        reclaimable = False
+        occ_usage = ""
+        occ_motive = ""
         if slot:
             if r.status == "maintenance":
                 slot_state = "maintenance"
             elif r.code in busy_in_slot:
-                slot_state = "occupe"
+                clashes = slot_clashes[r.code]
+                highest_occ = min(clashes, key=lambda c: ranks.get(c.usage, 5))
+                occ_rank = ranks.get(highest_occ.usage, 5)
+                if for_usage and req_rank < occ_rank:
+                    slot_state = "reclaimable"
+                    reclaimable = True
+                    occ_usage = highest_occ.usage
+                    occ_motive = highest_occ.motive
+                else:
+                    slot_state = "occupe"
             else:
                 slot_state = "libre"
-            if not include_all and slot_state != "libre":
+            if not include_all and slot_state not in ("libre", "reclaimable"):
                 continue
         else:
             if r.status == "maintenance":
@@ -237,9 +264,14 @@ def search_rooms(
                 "next_busy_at": next_busy.isoformat() if next_busy else None,
                 "free_until": next_busy.isoformat() if (free_now and next_busy) else None,
                 "slot_state": slot_state,
+                "reclaimable": reclaimable,
+                "occupant_usage": occ_usage,
+                "occupant_motive": occ_motive,
                 "active_tickets_count": tickets_count.get(r.code, 0),
             }
         )
 
+    if slot and for_usage:
+        out.sort(key=lambda x: (1 if x["reclaimable"] else 0))
     ms = (_time.perf_counter() - t0) * 1000
     return out, ms

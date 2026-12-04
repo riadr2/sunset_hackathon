@@ -258,12 +258,21 @@ def seed_all(db: Session) -> dict:
         )
         return True
 
-    tomorrow = TODAY + timedelta(days=1)
-    add_booking("ELN-43", TODAY, 8, 0, 9, 30, "Capteurs et Instrumentation", "M1 INST", "Zermi Narima", "cours_regulier", "deptinfo@univ-annaba.dz", eff=38, source="R2")
-    add_booking("AMPHI-01", TODAY, 9, 45, 11, 15, "Systèmes temps réels", "L3 Info", "Khadir Mohamed Tarek", "cours_regulier", "deptinfo@univ-annaba.dz", eff=180, source="R2")
-    add_booking("AG-B-13", TODAY, 14, 0, 15, 30, "Charpente Métallique", "L3 GC", "Merzoud Mouloud", "cours_regulier", "mansouri@univ-annaba.dz", eff=42, source="R2")
-    add_booking("J24", tomorrow, 14, 0, 15, 30, "Réunion club robotique", "Club", "Y. Meziane", "reunion", "etudiant@univ-annaba.dz", "confirmee", eff=22)
-    add_booking("VIS-MIA", TODAY + timedelta(days=2), 11, 30, 13, 0, "Soutenance PFE Vision Artificielle", "M2 IA", "Hariri Walid", "evenement", "mansouri@univ-annaba.dz", "demandee", eff=20, source="R6")
+    # Seed realistic Sun-Thu weekly schedule items for Student (A1), Teacher (A2), Staff (A3), Dept (N1), Lab (N4)
+    week_days = [TODAY + timedelta(days=i) for i in range(7) if (TODAY + timedelta(days=i)).weekday() != 4]
+    d0 = week_days[0]
+    d1 = week_days[1] if len(week_days) > 1 else TODAY + timedelta(days=1)
+    d2 = week_days[2] if len(week_days) > 2 else TODAY + timedelta(days=2)
+    d3 = week_days[3] if len(week_days) > 3 else TODAY + timedelta(days=3)
+
+    add_booking("AMPHI-01", d0, 8, 0, 9, 30, "Systèmes temps réels", "L3 Info", "Khadir Mohamed Tarek", "cours_regulier", "mansouri@univ-annaba.dz", eff=180, source="R2")
+    add_booking("INFO-01", d0, 9, 30, 11, 0, "TP Bases de données", "L2 Info A", "Dr. F. Mansouri", "cours_regulier", "mansouri@univ-annaba.dz", eff=28, source="R2")
+    add_booking("ELN-43", d1, 8, 0, 9, 30, "Capteurs et Instrumentation", "M1 INST", "Zermi Narima", "cours_regulier", "deptinfo@univ-annaba.dz", eff=38, source="R2")
+    add_booking("INFO-02", d1, 13, 0, 14, 30, "Groupe de révision Algorithmes", "L2 Info", "Y. Meziane", "usage_libre", "etudiant@univ-annaba.dz", eff=18, source="UI")
+    add_booking("J24", d2, 14, 30, 16, 0, "Réunion club robotique", "Club", "Y. Meziane", "reunion", "etudiant@univ-annaba.dz", "confirmee", eff=22)
+    add_booking("AG-B-13", d2, 11, 0, 12, 30, "Charpente Métallique", "L3 GC", "Merzoud Mouloud", "cours_regulier", "mansouri@univ-annaba.dz", eff=42, source="R2")
+    add_booking("LABO-LRI", d3, 9, 30, 11, 0, "Séminaire IA & Vision", "Labo LRI", "Hariri Walid", "evenement", "labo@univ-annaba.dz", "confirmee", eff=20, source="R6")
+    add_booking("VIS-MIA", d3, 13, 0, 14, 30, "Soutenance PFE Vision Artificielle", "M2 IA", "Hariri Walid", "evenement", "mansouri@univ-annaba.dz", "demandee", eff=20, source="R6")
 
     guard = 0
     while res_count < 150 and guard < 4000:

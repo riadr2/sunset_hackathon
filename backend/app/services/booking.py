@@ -316,9 +316,20 @@ def create_reservation(
         savepoint.commit()
     except IntegrityError:
         savepoint.rollback()
+        winner = _blocking_overlap(db, room_code, start_u, end_u)
+        if winner and _rank_of(pmap, usage) < _rank_of(pmap, winner.usage):
+            cross_dept = actor.department != winner.department
+            arb_level = "N2" if cross_dept else "A3_N1"
+            res.status = "arbitrage"
+            res.arbitrage_required = True
+            res.arbitrage_level = arb_level
+            res.displaced_reservation_id = winner.id
+            db.add(res)
+            db.flush()
+            return res
         raise BookingError(
             409,
-            f"Conflit concurrent détecté par PostgreSQL sur {room_code} (RE-02)",
+            f"Conflit concurrent détecté sur {room_code} (RE-02)",
             conflict={"type": "concurrent_overlap"},
             alternatives=find_alternatives(db, room, start_u, end_u, effectif, eq_list),
         )

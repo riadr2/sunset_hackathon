@@ -371,14 +371,16 @@ def ask_campus_ai(
         if re.search(r"wheelchair|pmr|إعاقة", low):
             equipment.append("pmr")
 
-    types = [t for t in (llm.get("types") or []) if t in ("amphi", "td_tp", "labo", "reunion", "visio", "sport")]
+    types = [t for t in (llm.get("types") or []) if t in ("amphi", "td", "tp", "labo", "reunion", "visio", "sport")]
     if not types:
         if re.search(r"amphi|lecture|مدرج", low):
             types.append("amphi")
-        if re.search(r"lab|مخبر", low):
+        if re.search(r"research lab|lri|labged|lisco|مخبر بحث", low):
             types.append("labo")
-        if re.search(r"td|tp|classroom|قاعة", low):
-            types.append("td_tp")
+        elif re.search(r"\btp\b|practical|computing|info-|\blab\b|تطبيق|مخبر", low):
+            types.append("tp")
+        if re.search(r"\btd\b|tutorial|classroom|موجهة|قاعة", low):
+            types.append("td")
 
     valid_blds = ("AMPHI", "BLOC-A", "BLOC-B", "BLOC-C", "BLOC-D", "BLOC-ELN", "BLOC-H", "BLOC-J", "BLOC-G", "BLOC-SCI", "LAB")
     building = llm.get("building") if llm.get("building") in valid_blds else ""

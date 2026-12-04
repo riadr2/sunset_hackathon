@@ -24,6 +24,9 @@ class RankedRoom(BaseModel):
     next_busy_at: str | None = None
     free_until: str | None = None
     slot_state: str = ""
+    reclaimable: bool = False
+    occupant_usage: str = ""
+    occupant_motive: str = ""
     active_tickets_count: int = 0
 
 

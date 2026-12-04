@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-SpaceType = Literal["amphi", "td_tp", "labo", "reunion", "visio", "sport"]
+SpaceType = Literal["amphi", "td", "tp", "td_tp", "labo", "reunion", "visio", "sport"]
 RoomStatus = Literal["disponible", "maintenance"]
 
 

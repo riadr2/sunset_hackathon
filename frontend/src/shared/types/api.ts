@@ -41,6 +41,9 @@ export interface RankedRoom {
   next_busy_at: string | null;
   free_until: string | null;
   slot_state: string;
+  reclaimable?: boolean;
+  occupant_usage?: string;
+  occupant_motive?: string;
   active_tickets_count: number;
   total_maintenance_cost_dzd?: number;
 }

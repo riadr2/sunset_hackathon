@@ -23,7 +23,7 @@ class Base(DeclarativeBase):
     pass
 
 
-SPACE_TYPES = ("amphi", "td_tp", "labo", "reunion", "visio", "sport")
+SPACE_TYPES = ("amphi", "td", "tp", "td_tp", "labo", "reunion", "visio", "sport")
 ROOM_STATUSES = ("disponible", "maintenance")
 RES_STATUSES = ("demandee", "confirmee", "refusee", "annulee")
 BLOCKING_STATUSES = ("demandee", "confirmee")
