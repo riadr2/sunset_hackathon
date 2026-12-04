@@ -173,3 +173,20 @@ def get_campus_hierarchy(db: Session = Depends(get_db)):
             }
         )
     return out
+
+
+@router.get("/timetables/programs")
+def list_timetable_programs():
+    import json
+    from pathlib import Path
+    cp = Path(__file__).resolve().parents[1] / "seed" / "ubma_timetables_compiled.json"
+    if not cp.exists():
+        return {"programs": [], "conflicts": []}
+    data = json.loads(cp.read_text(encoding="utf-8"))
+    return {
+        "total_programs": data.get("total_programs", 0),
+        "total_entries": data.get("total_entries", 0),
+        "pdf_conflicts_detected": data.get("pdf_conflicts_detected", 0),
+        "programs": data.get("programs", []),
+        "conflicts": data.get("conflicts", []),
+    }

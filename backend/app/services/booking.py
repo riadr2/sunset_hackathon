@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.auth import Actor
 from app.core.security import Role, can_arbitrate, can_book_usage
@@ -365,7 +366,7 @@ def decide_reservation(
         raise BookingError(422, "Le motif de refus est obligatoire (W1)")
 
     now_iso = datetime.now(timezone.utc).isoformat()
-    tl = list(res.workflow_timeline or [])
+    tl = [dict(s) for s in (res.workflow_timeline or [])]
 
     # Handle priority arbitrage settlement (RE-04)
     if res.status == "arbitrage" and res.displaced_reservation_id and decision == "confirmee":
@@ -373,9 +374,10 @@ def decide_reservation(
         if displaced and displaced.status in BLOCKING:
             displaced.status = "annulee"
             displaced.refus_motif = motif.strip() or f"Déplacé par arbitrage prioritaire (#{res.id} — {res.usage})"
-            d_tl = list(displaced.workflow_timeline or [])
+            d_tl = [dict(s) for s in (displaced.workflow_timeline or [])]
             d_tl.append({"step": "Déplacée par arbitrage", "at": now_iso, "done": True, "actor": actor.login})
             displaced.workflow_timeline = d_tl
+            flag_modified(displaced, 'workflow_timeline')
             db.flush()
 
             room = db.execute(select(Room).where(Room.code == displaced.room_code)).scalar_one()
@@ -406,6 +408,7 @@ def decide_reservation(
             step["done"] = True
             step["actor"] = actor.login
     res.workflow_timeline = tl
+    flag_modified(res, 'workflow_timeline')
 
     try:
         db.flush()

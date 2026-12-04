@@ -12,6 +12,7 @@ import { WorkspaceStub } from "@/shared/ui/WorkspaceStub";
 
 const AskCampusPage = lazy(() => import("@/features/ask/AskCampusPage"));
 const BookingStudioPage = lazy(() => import("@/features/studio/BookingStudioPage"));
+const FaultDeskPage = lazy(() => import("@/features/tickets/FaultDeskPage"));
 const QrApprovePage = lazy(() => import("@/features/auth/QrApprovePage"));
 const DoorPage = lazy(() => import("@/features/door/DoorPage"));
 const VerifyQrPage = lazy(() => import("@/features/door/VerifyQrPage"));
@@ -66,7 +67,7 @@ export const router = createBrowserRouter([
         children: [
           { path: "/", element: <Suspense fallback={Fallback}><AskCampusPage /></Suspense> },
           { path: "/studio", element: <Suspense fallback={Fallback}><BookingStudioPage /></Suspense> },
-          { path: "/faults", element: <WorkspaceStub titleKey="navFaults" descKey="descFaults" /> },
+          { path: "/faults", element: <Suspense fallback={Fallback}><FaultDeskPage /></Suspense> },
           { path: "/events", element: <WorkspaceStub titleKey="navEvents" descKey="descEvents" /> },
           { path: "/lost-found", element: <WorkspaceStub titleKey="navLost" descKey="descLost" /> },
           {

@@ -46,19 +46,19 @@ const ALL_SLOTS = [...MORNING_SLOTS, ...AFTERNOON_SLOTS];
 
 const USAGE_THEMES: Record<string, { blockStyle: string }> = {
   cours_regulier: {
-    blockStyle: "border-l-2 border-emerald-400 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30",
+    blockStyle: "border border-emerald-400/35 border-l-2 border-l-emerald-300 bg-emerald-500/30 text-white hover:bg-emerald-500/40",
   },
   examen: {
-    blockStyle: "border-l-2 border-rose-400 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30",
+    blockStyle: "border border-rose-400/35 border-l-2 border-l-rose-300 bg-rose-500/30 text-white hover:bg-rose-500/40",
   },
   evenement: {
-    blockStyle: "border-l-2 border-sky-400 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30",
+    blockStyle: "border border-sky-400/35 border-l-2 border-l-sky-300 bg-sky-500/30 text-white hover:bg-sky-500/40",
   },
   reunion: {
-    blockStyle: "border-l-2 border-amber-400 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30",
+    blockStyle: "border border-amber-400/35 border-l-2 border-l-amber-300 bg-amber-500/30 text-white hover:bg-amber-500/40",
   },
   usage_libre: {
-    blockStyle: "border-l-2 border-teal-300 bg-teal-400/20 text-teal-100 hover:bg-teal-400/30",
+    blockStyle: "border border-teal-300/35 border-l-2 border-l-teal-200 bg-teal-500/30 text-white hover:bg-teal-500/40",
   },
 };
 
@@ -173,6 +173,8 @@ export default function BookingStudioPage() {
   const [q, setQ] = useState("");
 
   const [expandedCard, setExpandedCard] = useState<{ code: string; mode: CardExpandedMode } | null>(null);
+  const [selectedProgram, setSelectedProgram] = useState("");
+  const [hoveredBooking, setHoveredBooking] = useState<Reservation | null>(null);
   const [activeQrRes, setActiveQrRes] = useState<Reservation | null>(null);
   const [openNodes, setOpenNodes] = useState<Record<string, boolean>>({
     "fac:Faculté de Technologie": true,
@@ -215,6 +217,11 @@ export default function BookingStudioPage() {
   const { data: allRes } = useQuery({
     queryKey: roomKeys.search({ studioAll: true }),
     queryFn: ({ signal }) => api.search({ include_all: "true" }, signal),
+  });
+
+  const { data: programsData } = useQuery({
+    queryKey: ["timetables-programs"],
+    queryFn: () => api.timetablesPrograms(),
   });
 
   const { data: allReservations } = useQuery({
@@ -345,6 +352,9 @@ export default function BookingStudioPage() {
 
   const roleSchedule = useMemo(() => {
     const active = reservations.filter((r) => ["confirmee", "demandee", "arbitrage"].includes(r.status));
+    if (selectedProgram) {
+      return active.filter((r) => r.group_name === selectedProgram.slice(0, 110));
+    }
     if (!user) return [];
     if (user.role === "A1") {
       return active.filter((r) => r.demandeur === user.login || r.usage === "cours_regulier").slice(0, 18);
@@ -361,7 +371,7 @@ export default function BookingStudioPage() {
       return active.filter((r) => r.demandeur === user.login || r.department === "Informatique").slice(0, 22);
     }
     return active.filter((r) => r.demandeur === user.login || r.status === "arbitrage" || r.usage === "cours_regulier").slice(0, 24);
-  }, [reservations, user]);
+  }, [reservations, user, selectedProgram]);
 
   const algerianWeekDays = useMemo(() => {
     const anchor = new Date(selectedDate);
@@ -785,120 +795,161 @@ export default function BookingStudioPage() {
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-white/20 bg-white/[0.10] p-4 shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] backdrop-blur-2xl">
-            <div className="min-w-[1000px] space-y-4">
-              <div className="grid grid-cols-[140px_repeat(3,minmax(0,1fr))_26px_repeat(3,minmax(0,1fr))] gap-1.5 border-b border-white/15 pb-3 font-mono text-[11px] text-white/75 items-center">
-                <div className="font-semibold text-white">Room</div>
-                {MORNING_SLOTS.map((slot) => (
-                  <div key={slot.start} className="text-center font-semibold">
-                    {slot.label}
+          {/* Sticky Compact Time Header + Clean Hover Details Strip */}
+          <div className="overflow-x-auto rounded-2xl border border-white/25 bg-white/[0.14] px-4 py-3 shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),0_12px_32px_rgba(0,0,0,0.18)] backdrop-blur-2xl space-y-2.5">
+            <div className="flex h-8 items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/[0.08] px-3 text-xs text-white overflow-hidden">
+              {hoveredBooking ? (
+                <>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono font-bold text-teal-200 shrink-0">{hoveredBooking.room_code}</span>
+                    <span className="font-semibold truncate">{hoveredBooking.motive}</span>
+                    {hoveredBooking.group_name && (
+                      <span className="text-white/70 truncate hidden sm:inline">· {hoveredBooking.group_name}</span>
+                    )}
                   </div>
-                ))}
-                <div className="text-center text-[9px] text-amber-300/80 font-bold" title={t.lunchRow}>
-                  30m
+                  <span className="font-mono text-[11px] text-white/80 shrink-0">
+                    {hoveredBooking.starts_at.slice(11, 16)} – {hoveredBooking.ends_at.slice(11, 16)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-[11px] text-white/55 truncate">
+                  {lang === "ar"
+                    ? "مرّر المؤشر فوق أي حصة لعرض تفاصيلها، أو انقر على + لحجز فترة شاغرة"
+                    : "Hover any scheduled class to preview details, or click + on an open slot to book"}
+                </span>
+              )}
+            </div>
+            <div className="min-w-[960px] grid grid-cols-[140px_repeat(3,minmax(0,1fr))_26px_repeat(3,minmax(0,1fr))] gap-1.5 font-mono text-[11px] text-white/85 items-center">
+              <div className="font-semibold text-white">Room</div>
+              {MORNING_SLOTS.map((slot) => (
+                <div key={slot.start} className="text-center font-semibold">
+                  {slot.label}
                 </div>
-                {AFTERNOON_SLOTS.map((slot) => (
-                  <div key={slot.start} className="text-center font-semibold">
-                    {slot.label}
-                  </div>
-                ))}
+              ))}
+              <div className="text-center text-[9px] text-amber-300 font-bold" title={t.lunchRow}>
+                30m
               </div>
-
-              {matrixGroups.map((grp) => (
-                <div key={grp.key} className="space-y-1">
-                  <div className="rounded-lg bg-black/25 px-3 py-1.5 text-xs font-medium text-teal-200">
-                    {grp.label}
-                  </div>
-
-                  <div className="divide-y divide-white/10 ps-2">
-                    {grp.rooms.map((room) => {
-                      const isMaint = room.status === "maintenance";
-                      const isRowOpen = expandedCard?.code === room.code;
-
-                      const renderSlotCell = (slot: { start: string; end: string }) => {
-                        if (isMaint) {
-                          return (
-                            <div
-                              key={slot.start}
-                              className="h-10 rounded-lg border border-rose-400/30 bg-rose-500/15 text-[9px] text-rose-200 flex items-center justify-center font-mono"
-                            >
-                              MAINT
-                            </div>
-                          );
-                        }
-                        const booking = dayReservations.find((res) => {
-                          if (res.room_code !== room.code) return false;
-                          const resStart = res.starts_at.slice(11, 16);
-                          const resEnd = res.ends_at.slice(11, 16);
-                          return resStart < slot.end && resEnd > slot.start;
-                        });
-                        if (booking) {
-                          const theme = USAGE_THEMES[booking.usage] || USAGE_THEMES.cours_regulier;
-                          return (
-                            <div
-                              key={slot.start}
-                              onClick={() => setActiveQrRes(booking)}
-                              className={`h-10 rounded-lg p-1.5 text-[10px] cursor-pointer transition-all overflow-hidden flex flex-col justify-between ${theme.blockStyle}`}
-                            >
-                              <span className="font-semibold truncate leading-tight">{booking.motive}</span>
-                              <span className="font-mono text-[9px] opacity-80 truncate">
-                                {booking.teacher || booking.demandeur}
-                              </span>
-                            </div>
-                          );
-                        }
-                        return (
-                          <button
-                            key={slot.start}
-                            type="button"
-                            onClick={() => {
-                              setSelectedSlot(slot.start);
-                              setExpandedCard({ code: room.code, mode: "book" });
-                            }}
-                            className="h-10 rounded-lg border border-dashed border-white/10 bg-white/[0.02] hover:border-emerald-400/60 hover:bg-emerald-500/15 text-white/20 hover:text-emerald-200 flex items-center justify-center text-xs font-mono transition-colors"
-                          >
-                            +
-                          </button>
-                        );
-                      };
-
-                      return (
-                        <div key={room.code}>
-                          <div className="grid grid-cols-[140px_repeat(3,minmax(0,1fr))_26px_repeat(3,minmax(0,1fr))] gap-1.5 py-2 items-center">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedCard(isRowOpen ? null : { code: room.code, mode: "inspect" })
-                              }
-                              className="text-start space-y-0.5 pe-2 hover:opacity-80"
-                            >
-                              <span className="block font-mono text-xs font-bold text-white">{room.code}</span>
-                              <span className="block text-[10px] text-white/60">{room.capacity_nom} seats</span>
-                            </button>
-
-                            {MORNING_SLOTS.map(renderSlotCell)}
-                            <div className="h-10 rounded border border-dashed border-amber-300/15 bg-amber-400/[0.04]" title={t.lunchRow} />
-                            {AFTERNOON_SLOTS.map(renderSlotCell)}
-                          </div>
-
-                          {isRowOpen && (
-                            <div className="my-2">
-                              <InlineRoomCard
-                                room={room}
-                                expandedMode={expandedCard?.mode || null}
-                                onToggleMode={(m) => setExpandedCard(m ? { code: room.code, mode: m } : null)}
-                                initialDate={selectedDate}
-                                initialTime={selectedSlot}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+              {AFTERNOON_SLOTS.map((slot) => (
+                <div key={slot.start} className="text-center font-semibold">
+                  {slot.label}
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* Per-Bloc Frosted Cards (prevents Safari >8192px backdrop-blur GPU drop!) */}
+          <div className="space-y-3">
+            {matrixGroups.map((grp, gIdx) => {
+              const mKey = `mat:${grp.key}`;
+              const isScoped = !!(selectedFaculty || selectedDept || selectedBld);
+              const isOpen = openNodes[mKey] !== undefined ? !!openNodes[mKey] : isScoped || gIdx < 3;
+
+              return (
+                <div
+                  key={grp.key}
+                  className="overflow-x-auto rounded-2xl border border-white/20 bg-white/[0.11] shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] backdrop-blur-2xl"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenNodes((prev) => ({ ...prev, [mKey]: !isOpen }))}
+                    className="flex w-full items-center justify-between px-4 py-2.5 text-start text-xs hover:bg-white/[0.05] transition-colors"
+                  >
+                    <div className="flex items-center gap-2">
+                      <ChevronDown className={`size-4 text-teal-300 transition-transform ${isOpen ? "" : "-rotate-90 rtl:rotate-90"}`} />
+                      <span className="font-semibold text-teal-200">{grp.label}</span>
+                    </div>
+                    <span className="font-mono text-[11px] text-white/65">{grp.rooms.length} spaces</span>
+                  </button>
+
+                  {isOpen && (
+                    <div className="min-w-[960px] border-t border-white/12 px-4 py-2 divide-y divide-white/10">
+                      {grp.rooms.map((room) => {
+                        const isMaint = room.status === "maintenance";
+                        const isRowOpen = expandedCard?.code === room.code;
+
+                        const renderSlotCell = (slot: { start: string; end: string }) => {
+                          if (isMaint) {
+                            return (
+                              <div
+                                key={slot.start}
+                                className="h-10 rounded-lg border border-rose-400/35 bg-rose-500/25 text-[10px] text-rose-100 flex items-center justify-center font-medium"
+                              >
+                                {lang === "ar" ? "صيانة" : "Maintenance"}
+                              </div>
+                            );
+                          }
+                          const booking = dayReservations.find((res) => {
+                            if (res.room_code !== room.code) return false;
+                            const resStart = res.starts_at.slice(11, 16);
+                            const resEnd = res.ends_at.slice(11, 16);
+                            return resStart < slot.end && resEnd > slot.start;
+                          });
+                          if (booking) {
+                            const theme = USAGE_THEMES[booking.usage] || USAGE_THEMES.cours_regulier;
+                            return (
+                              <div
+                                key={slot.start}
+                                onMouseEnter={() => setHoveredBooking(booking)}
+                                onMouseLeave={() => setHoveredBooking((cur) => (cur?.id === booking.id ? null : cur))}
+                                className={`h-10 rounded-lg px-2 py-1.5 text-[11px] cursor-default transition-all overflow-hidden flex items-center ${theme.blockStyle}`}
+                              >
+                                <span className="font-medium truncate leading-tight w-full">{booking.motive}</span>
+                              </div>
+                            );
+                          }
+                          return (
+                            <button
+                              key={slot.start}
+                              type="button"
+                              onClick={() => {
+                                setSelectedSlot(slot.start);
+                                setExpandedCard({ code: room.code, mode: "book" });
+                              }}
+                              className="h-10 rounded-lg border border-dashed border-white/15 bg-white/[0.04] hover:border-emerald-400/65 hover:bg-emerald-500/20 text-white/30 hover:text-emerald-200 flex items-center justify-center text-xs font-mono transition-colors"
+                            >
+                              +
+                            </button>
+                          );
+                        };
+
+                        return (
+                          <div key={room.code}>
+                            <div className="grid grid-cols-[140px_repeat(3,minmax(0,1fr))_26px_repeat(3,minmax(0,1fr))] gap-1.5 py-2 items-center">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedCard(isRowOpen ? null : { code: room.code, mode: "inspect" })
+                                }
+                                className="text-start space-y-0.5 pe-2 hover:opacity-80"
+                              >
+                                <span className="block font-mono text-xs font-bold text-white">{room.code}</span>
+                                <span className="block text-[10px] text-white/65">{room.capacity_nom} seats</span>
+                              </button>
+
+                              {MORNING_SLOTS.map(renderSlotCell)}
+                              <div className="h-10 rounded border border-dashed border-amber-300/20 bg-amber-400/[0.06]" title={t.lunchRow} />
+                              {AFTERNOON_SLOTS.map(renderSlotCell)}
+                            </div>
+
+                            {isRowOpen && (
+                              <div className="my-2">
+                                <InlineRoomCard
+                                  room={room}
+                                  expandedMode={expandedCard?.mode || null}
+                                  onToggleMode={(m) => setExpandedCard(m ? { code: room.code, mode: m } : null)}
+                                  initialDate={selectedDate}
+                                  initialTime={selectedSlot}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -1050,12 +1101,29 @@ export default function BookingStudioPage() {
             <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 font-mono text-base font-bold text-teal-200">
               {user.role}
             </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-base sm:text-lg font-semibold text-white">{user.name}</h2>
-              <span className="inline-flex items-center gap-1 rounded-full border border-teal-300/30 bg-teal-400/15 px-2.5 py-0.5 text-[10px] font-semibold text-teal-200">
-                <UserCheck className="size-3" />
-                {ROLE_NAMES[lang][user.role] || user.role}
-              </span>
+            <div className="flex flex-1 flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="text-base sm:text-lg font-semibold text-white">{user.name}</h2>
+                <span className="inline-flex items-center gap-1 rounded-full border border-teal-300/30 bg-teal-400/15 px-2.5 py-0.5 text-[10px] font-semibold text-teal-200">
+                  <UserCheck className="size-3" />
+                  {ROLE_NAMES[lang][user.role] || user.role}
+                </span>
+              </div>
+
+              {(programsData?.programs?.length ?? 0) > 0 && (
+                <GlassSelect
+                  className="w-full sm:w-80"
+                  value={selectedProgram}
+                  onChange={setSelectedProgram}
+                  options={[
+                    { value: "", label: lang === "ar" ? "جدولي الشخصي" : "My Schedule" },
+                    ...(programsData?.programs || []).map((p: any) => ({
+                      value: p.program,
+                      label: p.program,
+                    })),
+                  ]}
+                />
+              )}
             </div>
           </div>
 

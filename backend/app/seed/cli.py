@@ -20,7 +20,7 @@ def main() -> int:
             f"[seed] units={stats['units']} rooms={stats['rooms']} "
             f"reservations={stats['reservations']} tickets={stats['tickets']} users={stats['users']}"
         )
-        return 0 if stats["rooms"] >= 200 and stats["reservations"] == 150 and stats["tickets"] == 10 else 1
+        return 0 if stats["rooms"] >= 200 and stats["reservations"] >= 150 and stats["tickets"] == 10 else 1
     finally:
         db.close()
 

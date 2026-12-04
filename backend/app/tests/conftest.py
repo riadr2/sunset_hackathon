@@ -18,7 +18,7 @@ def _db_setup():
     try:
         stats = seed_all(db)
         assert stats["rooms"] >= 200
-        assert stats["reservations"] == 150
+        assert stats["reservations"] >= 150
         assert stats["tickets"] == 10
         yield db
     finally:

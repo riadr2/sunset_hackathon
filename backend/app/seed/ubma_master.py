@@ -1,4 +1,4 @@
-"""Verified UBMA Sidi Amar Master Dataset (from 1,014 official crawled documents).
+"""Verified UBMA Sidi Amar Master Dataset (All 154 Official Timetables).
 Strict Hierarchy: Campus -> Faculty -> Department -> Bloc/Wing -> Floor -> Room
 """
 
@@ -48,39 +48,29 @@ DEPT_TO_FACULTY = {
     for dept in depts
 }
 
-RESEARCH_LABS = [
-    ("LRI", "Laboratoire de recherche en informatique", "Informatique", "Faculté de Technologie", "VERIFIED"),
-    ("LABGED", "Laboratoire de recherche sur le traitement du document", "Informatique", "Faculté de Technologie", "VERIFIED"),
-    ("LASE", "Laboratoire des systèmes embarqués", "Informatique", "Faculté de Technologie", "VERIFIED"),
-    ("LISCO", "Laboratoire ingénierie des systèmes complexes", "Informatique", "Faculté de Technologie", "VERIFIED"),
-    ("LRS", "Laboratoire réseaux et systèmes", "Informatique", "Faculté de Technologie", "VERIFIED"),
-    ("LR3MI", "Laboratoire de Recherche en Mécanique des Matériaux et Maintenance Industrielle", "Génie Mécanique", "Faculté de Technologie", "VERIFIED"),
-    ("EcoSTAq", "Laboratoire Écologie des Systèmes Terrestres et Aquatiques", "Biologie", "Faculté des Sciences", "VERIFIED"),
-    ("LASA", "Laboratoire Automatique et Signaux Annaba", "Électronique", "Faculté de Technologie", "VERIFIED"),
-]
-
-# Full Sidi Amar Organizational Hierarchy (universite -> faculte -> batiment)
 SIDI_AMAR_UNITS = [
     ("UNIV-UBMA", "Université Badji Mokhtar – Annaba (Pôle Sidi Amar)", "universite", None, 1, 180000, 1975, "Bon état", 950000000, "B.P. 12, Sidi Amar, Annaba"),
     ("FAC-TECH", "Faculté de Technologie (factec.univ-annaba.dz)", "faculte", "UNIV-UBMA", 1, 42000, 1998, "Bon état", 420000000, "11 Départements"),
     ("FAC-SCI", "Faculté des Sciences (facsc.univ-annaba.dz)", "faculte", "UNIV-UBMA", 1, 38000, 1996, "Bon état", 390000000, "9 Départements"),
     ("FAC-TERRE", "Faculté des Sciences de la Terre (facsct.univ-annaba.dz)", "faculte", "UNIV-UBMA", 1, 24000, 2002, "Bon état", 260000000, "4 Départements (incl. Architecture)"),
     ("CENTRAL", "Services Centraux & Espaces Communs Sidi Amar", "faculte", "UNIV-UBMA", 1, 16000, 2010, "Très bon état", 180000000, "CRSICT, MIA, Incubateur, BU, Sport"),
-    # Real Blocs (batiment)
     ("AMPHI", "Amphithéâtres & Auditoriums (01–23, Audit 03/04, Guellati)", "batiment", "FAC-TECH", 2, 8400, 2004, "Bon état", 210000000, "Cours magistraux & Conférences"),
     ("BLOC-A", "Bloc A — Salles AG-A (Génie Civil, Hydraulique, Mécanique)", "batiment", "FAC-TECH", 3, 5200, 2001, "Bon état", 130000000, "Génie Civil / Hydraulique / Procédés"),
     ("BLOC-B", "Bloc B — Salles AG-B (ST, Génie Civil, Électronique)", "batiment", "FAC-TECH", 3, 6100, 2003, "Bon état", 145000000, "EC ST / Génie Civil / Électronique"),
     ("BLOC-C", "Bloc C — Salles C01–C25 (ST & Électromécanique)", "batiment", "FAC-TECH", 2, 4600, 2005, "Bon état", 115000000, "EC ST / Électromécanique"),
     ("BLOC-D", "Bloc D — Salles D01–D31 (ST, Mines & Maths)", "batiment", "FAC-TECH", 2, 4400, 2005, "Bon état", 110000000, "EC ST / Mines / Mathématiques"),
     ("BLOC-ELN", "Bloc ELN — Électronique (ELN-01, ELN-02, ELN-43)", "batiment", "FAC-TECH", 3, 3900, 2007, "Bon état", 105000000, "Électronique & Électrotechnique"),
-    ("BLOC-H", "Bloc H — Salles H00–H18 (Électronique & Mécanique)", "batiment", "FAC-TECH", 2, 3600, 2006, "Bon état", 98000000, "Électronique / Mécanique / GC"),
-    ("BLOC-J", "Bloc J — Salles J10–J25 (Électronique, ELT, GP)", "batiment", "FAC-TECH", 3, 4100, 2008, "Bon état", 112000000, "Électronique / Électrotechnique / Hydraulique"),
+    ("BLOC-H", "Bloc H — Salles H00–H18 (Électronique, Procédés, ELM)", "batiment", "FAC-TECH", 2, 3600, 2006, "Bon état", 98000000, "Électronique / Procédés / ELM"),
+    ("BLOC-J", "Bloc J — Salles J1–J25 (Électronique, GC, Hyd, ELM)", "batiment", "FAC-TECH", 3, 4100, 2008, "Bon état", 112000000, "Électronique / Génie Civil / Hyd"),
     ("BLOC-G", "Bloc G — Mécanique & Physique (G-01–G-33)", "batiment", "FAC-TECH", 2, 3800, 2004, "Bon état", 102000000, "Génie Mécanique / Physique"),
-    ("BLOC-I", "Bloc I — Sciences de la Matière & Physique (I-02–I-16)", "batiment", "FAC-SCI", 2, 2900, 2000, "Bon état", 85000000, "TC SM / Physique / Sciences de la Mer"),
-    ("BLOC-K", "Bloc K — Biologie (K02–K25)", "batiment", "FAC-SCI", 2, 3100, 2000, "Bon état", 88000000, "Biologie"),
-    ("BLOC-MI", "Bloc MI — Mathématiques & Informatique (MI2–MI9)", "batiment", "FAC-SCI", 2, 2400, 2002, "Bon état", 75000000, "Mathématiques / TC SNV"),
-    ("BLOC-S", "Bloc S — Sciences & Architecture (S-01–S-59)", "batiment", "FAC-SCI", 3, 4200, 2003, "Bon état", 110000000, "Biochimie / TC SNV / Architecture"),
+    ("BLOC-GP", "Pavillon Génie des Procédés (GP-01–GP-05 & Micros)", "batiment", "FAC-TECH", 2, 3200, 2009, "Bon état", 95000000, "Génie des Procédés"),
+    ("BLOC-I", "Bloc I — Sciences de la Matière & Physique (I-01–I-16)", "batiment", "FAC-SCI", 2, 2900, 2000, "Bon état", 85000000, "TC SM / Physique / Chimie"),
+    ("BLOC-K", "Bloc K — Biologie (K01–K25)", "batiment", "FAC-SCI", 2, 3100, 2000, "Bon état", 88000000, "Biologie"),
+    ("BLOC-MI", "Bloc MI — Mathématiques & Info (MI1–MI14 & Maths 1–15)", "batiment", "FAC-SCI", 2, 2800, 2002, "Bon état", 82000000, "Mathématiques / TC SNV"),
+    ("BLOC-S", "Bloc S — Sciences (S-01–S-59)", "batiment", "FAC-SCI", 3, 4200, 2003, "Bon état", 110000000, "Biochimie / TC SNV / Chimie"),
     ("BLOC-SNV", "Bloc SNV — Sciences de la Nature et de la Vie (SNV01–SNV10)", "batiment", "FAC-SCI", 2, 2600, 2004, "Bon état", 80000000, "TC SNV / Biochimie"),
+    ("BLOC-ARCH", "Pavillon Architecture — Ateliers & Salles (A101–A224, S104–S106)", "batiment", "FAC-TERRE", 2, 4800, 2008, "Bon état", 135000000, "Architecture"),
+    ("BLOC-CEFOS", "CEFOS — Géologie & Mines (C1.5–C2.5, D1.1–D2.7)", "batiment", "FAC-TERRE", 2, 4400, 2005, "Bon état", 125000000, "Géologie & Mines"),
     ("LAB", "Laboratoires Pédagogiques & Salles Info (INFO-01..03, LAB-01..18)", "batiment", "FAC-TECH", 2, 6500, 2010, "Très bon état", 185000000, "TP Informatique, Électronique, Chimie, GC"),
     ("BLOC-CENTRAL", "Pôle Central Sidi Amar (CRSICT, MIA, Incubateur, BU, Sport)", "batiment", "CENTRAL", 2, 7200, 2012, "Très bon état", 190000000, "Services Communs"),
 ]
@@ -100,31 +90,19 @@ REAL_MODULES = [
     ("ROBOTIQUE", "cours_regulier", "Électronique"),
     ("Systèmes temps réels", "cours_regulier", "Informatique"),
     ("Sécurité Informatique", "cours_regulier", "Informatique"),
-    ("Administration des Bases de données", "cours_regulier", "Informatique"),
-    ("Programmation avancée en Python", "cours_regulier", "Informatique"),
     ("Traitement Avancé du Signal", "cours_regulier", "Électronique"),
-    ("FPGA et VHDL", "cours_regulier", "Électronique"),
-    ("Réseaux sans fils et mobiles", "cours_regulier", "Électronique"),
-    ("Automates programmables industriels", "cours_regulier", "Électrotechnique"),
     ("Thermodynamique Appliquée", "cours_regulier", "Génie des Procédés"),
     ("Mécanique des Sols", "cours_regulier", "Génie Civil"),
     ("Hydrologie II", "cours_regulier", "Hydraulique"),
     ("Physique Statistique", "cours_regulier", "Physique"),
-    ("Mécanique Quantique", "cours_regulier", "Physique"),
     ("Bio-informatique", "cours_regulier", "Biologie"),
     ("Analyse 1 & Algèbre 1", "cours_regulier", "Mathématiques"),
-    ("Séminaire IA & Systèmes Embarqués", "evenement", "Informatique"),
-    ("Réunion Commission Pédagogique", "reunion", "EC Sciences et Technologie"),
-    ("Groupe de révision L3/Master", "usage_libre", "Informatique"),
 ]
 
 VERIFIED_TEACHERS = [
     "Badache Sihem", "Merzoud Mouloud", "Legseir Belkacem", "Benslim Nouredinne",
-    "Bouafia Amar", "Hadidane Yazid", "Zermi Narima", "Amarchi Hocine",
-    "Keffaf Tarek", "Berredjem Malika", "Hessainia Sihem", "Bouslah Soraya",
-    "Rahal Rabah", "Khadir Mohamed Tarek", "Hariri Walid", "Tolba Cherif",
-    "Bahi Halima", "Azizi Nabiha", "Ghoualmi Nacira", "Hafidi Mohammed",
-    "Yakoubi Mohammed Amine", "Benmazou Sarah", "Sari Toufik", "Melouah Ahlem",
+    "Zermi Narima", "Amarchi Hocine", "Keffaf Tarek", "Khadir Mohamed Tarek",
+    "Hariri Walid", "Tolba Cherif", "Bahi Halima", "Azizi Nabiha",
     "Fezari M.", "Doghmane N.", "Gouasmi S.", "Sahraoui K.",
 ]
 
@@ -132,8 +110,12 @@ VERIFIED_TEACHERS = [
 def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int, tuple[int, int, int, int, int]]]:
     """Returns (code, space_type, building_code, bloc, faculty, floor, dept, synthetic_cap, eq)."""
     rooms: list[tuple[str, str, str, str, str, int, str, int, tuple[int, int, int, int, int]]] = []
+    seen: set[str] = set()
 
     def add(code: str, stype: str, bld: str, bloc: str, floor: int, dept: str, cap: int, eq=(1, 0, 1, 0, 1)):
+        if code in seen:
+            return
+        seen.add(code)
         fac = DEPT_TO_FACULTY.get(dept, "Faculté de Technologie")
         rooms.append((code, stype, bld, bloc, fac, floor, dept, cap, eq))
 
@@ -156,15 +138,19 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
     add("AUDIT-03", "amphi", "AMPHI", "Auditoriums", 0, "Électronique", 200, (1, 1, 1, 1, 1))
     add("AUDIT-04", "amphi", "AMPHI", "Auditoriums", 0, "EC Sciences et Technologie", 180, (1, 1, 1, 1, 1))
     add("AUDIT-GUELLATI", "amphi", "AMPHI", "Auditorium Guellati", 0, "Physique", 220, (1, 1, 1, 1, 1))
+    add("DST42", "amphi", "AMPHI", "Salle DST 42", 0, "EC Sciences et Technologie", 120, (1, 0, 1, 1, 1))
+    add("CONF-2", "amphi", "BLOC-CEFOS", "Salle Conférences 2 (CEFOS)", 0, "Mines", 150, (1, 1, 1, 1, 1))
 
     # 2. Bloc ELN
     add("ELN-43", "td", "BLOC-ELN", "Bloc ELN (Électronique)", 2, "Électronique", 45, (1, 0, 1, 0, 1))
     add("ELN-01", "td", "BLOC-ELN", "Bloc ELN (Électronique)", 0, "Électronique", 42, (1, 0, 1, 1, 1))
     add("ELN-02", "td", "BLOC-ELN", "Bloc ELN (Électronique)", 0, "Électronique", 42, (1, 0, 1, 1, 1))
 
-    # 3. Bloc H (H12 has no TBI)
+    # 3. Bloc H (H0..H18 — includes H4, H5, H6, H9 for GP & Maint; H12 has no TBI)
     for code, dept, fl, tbi in [
         ("H00", "Électronique", 0, 0), ("H01", "Électronique", 0, 0),
+        ("H04", "Génie des Procédés", 0, 0), ("H05", "Génie des Procédés", 0, 0),
+        ("H06", "Génie des Procédés", 0, 0), ("H09", "Électromécanique", 0, 0),
         ("H10", "Électromécanique", 1, 0), ("H11", "Génie Civil", 1, 0),
         ("H12", "Génie Mécanique", 1, 0), ("H13", "Électronique", 1, 1),
         ("H15", "Électronique", 1, 0), ("H16", "Génie Civil", 1, 0),
@@ -172,53 +158,55 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
     ]:
         add(code, "td", "BLOC-H", "Bloc H", fl, dept, 44, (1, tbi, 1, 1 if fl == 0 else 0, 1))
 
-    # 4. Bloc J
-    for code, dept in [
-        ("J10", "Hydraulique"), ("J11", "Électromécanique"), ("J12", "Électromécanique"),
-        ("J15", "Électronique"), ("J16", "Électronique"), ("J17", "Électronique"),
-        ("J19", "Génie des Procédés"), ("J20", "Électrotechnique"), ("J22", "Génie Civil"),
-        ("J24", "Électronique"), ("J25", "Électronique"),
+    # 4. Bloc J (J1..J25 — covers GC J1/J2/J22, Hyd J9/J10, ELM J11/J12, ELN J4/J5/J15/J16/J24/J25)
+    for code, dept, fl in [
+        ("J01", "Génie Civil", 0), ("J02", "Génie Civil", 0), ("J04", "Électronique", 0),
+        ("J05", "Électronique", 0), ("J09", "Hydraulique", 0), ("J10", "Hydraulique", 1),
+        ("J11", "Électromécanique", 1), ("J12", "Électromécanique", 1),
+        ("J15", "Électronique", 1), ("J16", "Électronique", 1), ("J17", "Électronique", 1),
+        ("J19", "Génie des Procédés", 2), ("J20", "Électrotechnique", 2), ("J22", "Génie Civil", 2),
+        ("J24", "Électronique", 2), ("J25", "Électronique", 2),
     ]:
-        add(code, "td", "BLOC-J", "Bloc J", 1 if code <= "J15" else 2, dept, 42, (1, 0, 1, 0, 1))
+        add(code, "td", "BLOC-J", "Bloc J", fl, dept, 42, (1, 0, 1, 1 if fl == 0 else 0, 1))
 
-    # 5. Bloc A (AG-A)
+    # 5. Pavillon Génie des Procédés (GP-01..05 + Micros)
+    for num in range(1, 6):
+        add(f"GP-0{num}", "td", "BLOC-GP", "Pavillon Génie des Procédés", 0 if num <= 3 else 1, "Génie des Procédés", 40, (1, 0, 1, 1, 1))
+    add("GP-MIC-1", "tp", "BLOC-GP", "Salles Micros (FT)", 0, "Génie Civil", 26, (1, 1, 1, 1, 1))
+    add("GP-MIC-2", "tp", "BLOC-GP", "Salles Micros (FT)", 0, "Génie Civil", 26, (1, 1, 1, 1, 1))
+    add("HYD-MACH", "tp", "BLOC-GP", "Salle Machines Hydraulique", 0, "Hydraulique", 24, (1, 0, 1, 1, 1))
+
+    # 6. Bloc A (AG-A)
     for num, dept in [
         (6, "Hydraulique"), (7, "Hydraulique"), (8, "Génie Mécanique"), (9, "Génie Mécanique"),
         (12, "Électronique"), (13, "Génie Mécanique"), (14, "Génie Mécanique"), (15, "Hydraulique"),
         (16, "Génie Mécanique"), (17, "Génie Civil"), (18, "Génie Civil"), (19, "Génie Civil"),
+        (20, "Électromécanique"), (21, "Électromécanique"),
         (22, "Génie des Procédés"), (23, "Génie des Procédés"),
     ]:
         add(f"AG-A-{num:02d}", "td", "BLOC-A", "Bloc A (AG-A)", 0 if num < 10 else 1 if num < 18 else 2, dept, 45, (1, 0, 1, 1 if num < 10 else 0, 1))
 
-    # 6. Bloc B (AG-B)
+    # 7. Bloc B (AG-B)
     for num in range(1, 28):
         dept = "Génie Civil" if num in (10, 11, 12, 13, 14, 15, 16) else "Électronique" if num >= 19 else "EC Sciences et Technologie"
         add(f"AG-B-{num:02d}", "td", "BLOC-B", "Bloc B (AG-B)", 0 if num <= 9 else 1 if num <= 18 else 2, dept, 46, (1, 1 if num in (12, 13) else 0, 1, 1 if num <= 9 else 0, 1))
 
-    # 7. Bloc C (ST, Électromécanique, C14 Aménagement FST)
-    for code, dept in [
-        ("C01", "EC Sciences et Technologie"), ("C02", "EC Sciences et Technologie"),
-        ("C03", "EC Sciences et Technologie"), ("C04", "EC Sciences et Technologie"),
-        ("C05", "EC Sciences et Technologie"), ("C06", "EC Sciences et Technologie"),
-        ("C07", "EC Sciences et Technologie"), ("C08", "EC Sciences et Technologie"),
-        ("C14", "Aménagement du Territoire"), ("C15", "Électromécanique"),
-        ("C16", "Électromécanique"), ("C18", "Électromécanique"),
-        ("C22", "Électromécanique"), ("C23", "Électromécanique"),
-        ("C24", "Électromécanique"), ("C25", "Électromécanique"),
-    ]:
-        add(code, "td", "BLOC-C", "Bloc C (ST)", 0 if code < "C14" else 1, dept, 40, (1, 0, 1, 1 if code < "C14" else 0, 1))
+    # 8. Bloc C (C01..C25)
+    for num in [1, 2, 3, 4, 5, 6, 7, 8, 14, 15, 16, 18, 22, 23, 24, 25]:
+        dept = "Aménagement du Territoire" if num == 14 else "EC Sciences et Technologie" if num <= 8 else "Électromécanique"
+        add(f"C{num:02d}", "td", "BLOC-C", "Bloc C (ST / ELM)", 0 if num <= 8 else 1, dept, 40, (1, 0, 1, 1 if num <= 8 else 0, 1))
 
-    # 8. Bloc D (ST, D16 Mines FST, D31 Maths FS)
-    for code, dept in [
-        ("D01", "EC Sciences et Technologie"), ("D02", "EC Sciences et Technologie"),
-        ("D03", "EC Sciences et Technologie"), ("D04", "EC Sciences et Technologie"),
-        ("D05", "EC Sciences et Technologie"), ("D06", "EC Sciences et Technologie"),
-        ("D07", "EC Sciences et Technologie"), ("D08", "EC Sciences et Technologie"),
-        ("D16", "Mines"), ("D31", "Mathématiques"),
+    # 9. Bloc D (D01..D31)
+    for num, dept in [
+        (1, "EC Sciences et Technologie"), (2, "EC Sciences et Technologie"),
+        (3, "EC Sciences et Technologie"), (4, "EC Sciences et Technologie"),
+        (5, "EC Sciences et Technologie"), (6, "EC Sciences et Technologie"),
+        (7, "EC Sciences et Technologie"), (8, "EC Sciences et Technologie"),
+        (16, "Mines"), (31, "Mathématiques"),
     ]:
-        add(code, "td", "BLOC-D", "Bloc D (ST)", 0 if code <= "D08" else 1, dept, 40, (1, 0, 1, 1 if code <= "D08" else 0, 1))
+        add(f"D{num:02d}", "td", "BLOC-D", "Bloc D (ST)", 0 if num <= 8 else 1, dept, 40, (1, 0, 1, 1 if num <= 8 else 0, 1))
 
-    # 9. Bloc G (Mécanique & Physique)
+    # 10. Bloc G (Mécanique & Physique)
     for code, dept in [
         ("G-01", "Physique"), ("G-02", "Physique"), ("G-03", "Physique"),
         ("G-04", "Génie Mécanique"), ("G-05", "Génie Mécanique"), ("G-13", "Génie Mécanique"),
@@ -228,35 +216,64 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
     ]:
         add(code, "td", "BLOC-G", "Bloc G (Mécanique)", 0 if code <= "G-10" else 1, dept, 42, (1, 0, 1, 1 if code <= "G-10" else 0, 1))
 
-    # 10. Real Split Sciences Blocs: I, K, MI, S, SNV
-    for code, dept in [
-        ("I-02", "Électronique"), ("I-06", "Biologie"), ("I-11", "Physique"),
-        ("I-12", "Physique"), ("I-13", "TC Sciences de la Matière"),
-        ("I-14", "Sciences de la Mer"), ("I-15", "TC Sciences de la Matière"),
-        ("I-16", "TC Sciences de la Matière"),
+    # 11. Bloc I (Sciences de la Matière / Chimie / Physique)
+    for num, dept in [
+        (1, "Biologie"), (2, "TC Sciences de la Matière"), (3, "TC Sciences de la Matière"),
+        (4, "TC Sciences de la Matière"), (5, "TC Sciences de la Matière"), (6, "Biologie"),
+        (7, "Chimie"), (8, "Chimie"), (9, "Chimie"),
+        (11, "Physique"), (12, "Physique"), (13, "Physique"),
+        (14, "Sciences de la Mer"), (15, "TC Sciences de la Matière"), (16, "TC Sciences de la Matière"),
     ]:
-        add(code, "td", "BLOC-I", "Bloc I (Sciences)", 1, dept, 44, (1, 0, 1, 0, 1))
+        stype = "tp" if num == 16 else "td"
+        add(f"I-{num:02d}", stype, "BLOC-I", "Bloc I (Sciences)", 0 if num <= 6 else 1, dept, 42, (1, 0, 1, 1 if num <= 6 else 0, 1))
 
-    for num in [2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]:
+    # 12. Bloc K (Biologie)
+    for num in range(1, 26):
         add(f"K{num:02d}", "td", "BLOC-K", "Bloc K (Biologie)", 0 if num < 10 else 1, "Biologie", 40, (1, 0, 1, 1 if num < 10 else 0, 1))
 
-    for num in [2, 3, 4, 5, 6, 7, 8, 9]:
-        add(f"MI{num}", "td", "BLOC-MI", "Bloc MI (Maths)", 1, "Mathématiques" if num in (3, 7) else "TC SNV (2e année)", 42, (1, 0, 1, 0, 1))
+    # 13. Bloc MI & Maths Rooms
+    for num in range(1, 15):
+        dept = "Mathématiques" if num in (1, 2, 3, 7) else "Sciences de la Mer" if num == 14 else "TC SNV (2e année)"
+        add(f"MI{num}", "td", "BLOC-MI", "Bloc MI (Maths / SNV)", 0 if num <= 6 else 1, dept, 42, (1, 0, 1, 1 if num <= 6 else 0, 1))
+    for num in range(1, 16):
+        add(f"MATH-{num:02d}", "td", "BLOC-MI", "Salles Maths", 0 if num <= 6 else 1, "Mathématiques", 40, (1, 0, 1, 1 if num <= 6 else 0, 1))
+    for num in range(1, 4):
+        add(f"TP-MI-{num}", "tp", "BLOC-MI", "Salles TP Maths", 0, "Mathématiques", 28, (1, 1, 1, 1, 1))
 
-    for num in [1, 3, 4, 5, 6, 10, 11, 12, 13, 14, 16, 18, 19, 20, 21, 22, 23, 26, 27, 28, 29, 30, 31, 32, 33, 36, 40, 41, 42, 44, 45, 46, 47, 51, 55, 56, 57, 59]:
-        dept = "Architecture" if num in (10, 11, 12) else "Biochimie" if num in (23, 29, 30, 51, 59) else "TC SNV (1re année)"
-        add(f"S-{num:02d}", "td", "BLOC-S", "Bloc S", 0 if num <= 15 else 1 if num <= 35 else 2, dept, 40, (1, 0, 1, 1 if num <= 15 else 0, 1))
+    # 14. Bloc S (Sciences)
+    for num in [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 16, 18, 19, 20, 21, 22, 23, 26, 27, 28, 29, 30, 31, 32, 33, 36, 40, 41, 42, 44, 45, 46, 47, 51, 55, 56, 57, 59]:
+        dept = "Chimie" if num in (3, 4, 5, 10, 11) else "Biochimie" if num in (23, 29, 30, 51, 59) else "TC SNV (1re année)"
+        add(f"S-{num:02d}", "td", "BLOC-S", "Bloc S (Sciences)", 0 if num <= 15 else 1 if num <= 35 else 2, dept, 40, (1, 0, 1, 1 if num <= 15 else 0, 1))
 
-    for num in [1, 2, 3, 4, 5, 7, 8, 10]:
-        add(f"SNV{num:02d}", "td", "BLOC-SNV", "Bloc SNV (Sciences)", 0 if num <= 5 else 1, "TC SNV (1re année)" if num >= 7 else "Biochimie", 40, (1, 0, 1, 1 if num <= 5 else 0, 1))
+    # 15. Bloc SNV
+    for num in range(1, 11):
+        add(f"SNV{num:02d}", "td", "BLOC-SNV", "Bloc SNV (Sciences)", 0 if num <= 5 else 1, "TC SNV (1re année)" if num >= 6 else "Biochimie", 40, (1, 0, 1, 1 if num <= 5 else 0, 1))
 
-    # 11. Teaching Labs & Computing Rooms
+    # 16. Pavillon Architecture (Real extracted A101..A224 + S104..S106 + C1..C6)
+    for num in [101, 102, 103, 105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 201, 202, 203, 204, 211, 212, 213, 214, 215, 216, 217, 220, 221, 223, 224]:
+        add(f"A{num}", "td", "BLOC-ARCH", "Ateliers Architecture", 0 if num < 200 else 1, "Architecture", 35, (1, 0, 1, 1 if num < 200 else 0, 1))
+    for code in ["ARCH-S104", "ARCH-S105", "ARCH-S106", "ARCH-C1", "ARCH-C2", "ARCH-C3", "ARCH-C4", "ARCH-C6"]:
+        add(code, "tp" if "S10" in code else "td", "BLOC-ARCH", "Salles & DAO Architecture", 0, "Architecture", 30, (1, 0, 1, 1, 1))
+
+    # 17. CEFOS (Géologie & Mines)
+    for code, dept in [
+        ("CEFOS-C15", "Mines"), ("CEFOS-C16", "Mines"), ("CEFOS-C17", "Mines"),
+        ("CEFOS-C18", "Mines"), ("CEFOS-C110", "Mines"), ("CEFOS-C21", "Mines"),
+        ("CEFOS-C22", "Géologie"), ("CEFOS-C23", "Mines"), ("CEFOS-C24", "Géologie"),
+        ("CEFOS-C25", "Mines"), ("CEFOS-D11", "Géologie"), ("CEFOS-D12", "Géologie"),
+        ("CEFOS-D13", "Géologie"), ("CEFOS-D15", "Mines"), ("CEFOS-D16", "Mines"),
+        ("CEFOS-D17", "Mines"), ("CEFOS-D18", "Mines"), ("CEFOS-D21", "Mines"),
+        ("CEFOS-D24", "Géologie"), ("CEFOS-D26", "Géologie"), ("CEFOS-D27", "Géologie"),
+    ]:
+        add(code, "tp" if code == "CEFOS-D18" else "td", "BLOC-CEFOS", "CEFOS (Géologie & Mines)", 0 if "1" in code[6:8] else 1, dept, 36, (1, 0, 1, 0, 1))
+
+    # 18. Teaching Labs & Computing Rooms + Research Labs
     for num in [1, 2, 3]:
         add(f"INFO-0{num}", "tp", "LAB", "Salles Info (TP)", 0, "Informatique", 30, (1, 1, 1, 1, 1))
 
-    for num in [1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 18]:
-        dept = "Génie des Procédés" if num in (4, 7, 8, 12, 13, 14) else "Électronique"
-        add(f"LAB-{num:02d}", "tp", "LAB", "Laboratoires Pédagogiques", 0 if num <= 6 else 1, dept, 26, (1 if num <= 4 else 0, 0, 1, 1 if num <= 6 else 0, 1))
+    for num in range(1, 19):
+        dept = "Génie des Procédés" if num in (4, 7, 8, 12, 13, 14) else "EC Sciences et Technologie" if num in (1, 2, 16, 17, 18) else "Électronique"
+        add(f"LAB-{num:02d}", "tp", "LAB", "Laboratoires Pédagogiques", 0 if num <= 8 else 1, dept, 26, (1 if num <= 4 else 0, 0, 1, 1 if num <= 8 else 0, 1))
 
     for code, dept, bloc in [
         ("LABO-1", "Chimie", "Laboratoires Chimie"), ("LABO-2", "Physique", "Laboratoires Physique"),
@@ -268,20 +285,19 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
         ("LABO-19", "Chimie", "Laboratoires Chimie"), ("LABO-20", "Chimie", "Laboratoires Chimie"),
         ("LABO-21", "Biologie", "Laboratoires Biologie"), ("LABO-22", "Chimie", "Laboratoires Chimie"),
         ("LABO-23", "Chimie", "Laboratoires Chimie"), ("LABO-27", "Biochimie", "Laboratoires Biochimie"),
-        ("LABO-40", "Chimie", "Laboratoires Chimie"), ("LABO-MDS", "Génie Civil", "Laboratoires GC"),
-        ("LABO-MDC-1", "Génie Civil", "Laboratoires GC"), ("LABO-MDC-2", "Génie Civil", "Laboratoires GC"),
-        ("LABO-MDF", "Génie Mécanique", "Laboratoires Mécanique"), ("LABO-THERM", "Génie Mécanique", "Laboratoires Mécanique"),
-        ("LABO-API", "Électronique", "Laboratoires Électronique"), ("LABO-GC", "Architecture", "Atelier Architecture"),
-        ("LABO-GEO", "Géologie", "Laboratoires Géologie"),
-        ("LABO-HISTO", "Biologie", "Laboratoires Biologie"), ("LABO-PHYSIO", "Biologie", "Laboratoires Biologie"),
+        ("LABO-28", "Biologie", "Laboratoires Biologie"), ("LABO-40", "Chimie", "Laboratoires Chimie"),
+        ("LABO-MDS", "Génie Civil", "Laboratoires GC"), ("LABO-MDC-1", "Génie Civil", "Laboratoires GC"),
+        ("LABO-MDC-2", "Génie Civil", "Laboratoires GC"), ("LABO-GC", "Architecture", "Atelier Architecture"),
+        ("LABO-API", "Électronique", "Laboratoires Électronique"), ("LABO-HISTO", "Biologie", "Laboratoires Biologie"),
+        ("LABO-PHYSIO", "Biologie", "Laboratoires Biologie"), ("LABO-GEO", "Géologie", "Laboratoires Géologie"),
         ("LABO-LMRS", "Mathématiques", "Labo Recherche LMRS"), ("LABO-LRI", "Informatique", "Labo Recherche LRI"),
         ("LABO-LABGED", "Informatique", "Labo Recherche LABGED"), ("LABO-LASE", "Informatique", "Labo Recherche LASE"),
         ("LABO-LISCO", "Informatique", "Labo Recherche LISCO"), ("LABO-LRS", "Informatique", "Labo Recherche LRS"),
     ]:
-        is_research = any(k in code for k in ("LRI", "LABGED", "LASE", "LISCO", "LRS", "LMRS"))
-        add(code, "labo" if is_research else "tp", "LAB", bloc, 1, dept, 24, (1 if "LRI" in code else 0, 1 if "LRI" in code else 0, 1, 0, 1))
+        is_res = any(k in code for k in ("LRI", "LABGED", "LASE", "LISCO", "LRS", "LMRS"))
+        add(code, "labo" if is_res else "tp", "LAB", bloc, 1, dept, 24, (1 if "LRI" in code else 0, 1 if "LRI" in code else 0, 1, 0, 1))
 
-    # 12. Central Campus Facilities
+    # 19. Central Services
     add("REU-CRSICT", "reunion", "BLOC-CENTRAL", "Pôle Central (CRSICT)", 1, "CRSICT", 18, (1, 1, 1, 1, 1))
     add("REU-INCUB", "reunion", "BLOC-CENTRAL", "Pôle Central (Incubateur)", 0, "L'Incubateur UBMA", 20, (1, 1, 1, 1, 1))
     add("VIS-MIA", "visio", "BLOC-CENTRAL", "Maison de l'IA (MIA)", 1, "Maison de l'IA (MIA)", 28, (1, 1, 1, 1, 1))

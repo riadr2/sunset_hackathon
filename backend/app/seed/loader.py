@@ -4,6 +4,8 @@
 - 150 Conflict-Free Reservations, 10 Tickets, 7 Demo Roles, 3 Preventive Contracts
 """
 from datetime import date, datetime, time, timedelta, timezone
+import json
+from pathlib import Path
 import random
 import secrets
 
@@ -273,6 +275,34 @@ def seed_all(db: Session) -> dict:
     add_booking("AG-B-13", d2, 11, 0, 12, 30, "Charpente Métallique", "L3 GC", "Merzoud Mouloud", "cours_regulier", "mansouri@univ-annaba.dz", eff=42, source="R2")
     add_booking("LABO-LRI", d3, 9, 30, 11, 0, "Séminaire IA & Vision", "Labo LRI", "Hariri Walid", "evenement", "labo@univ-annaba.dz", "confirmee", eff=20, source="R6")
     add_booking("VIS-MIA", d3, 13, 0, 14, 30, "Soutenance PFE Vision Artificielle", "M2 IA", "Hariri Walid", "evenement", "mansouri@univ-annaba.dz", "demandee", eff=20, source="R6")
+
+    compiled_path = Path(__file__).resolve().parent / "ubma_timetables_compiled.json"
+    if compiled_path.exists():
+        compiled = json.loads(compiled_path.read_text(encoding="utf-8"))
+        # Project real UBMA weekly timetable onto upcoming 2 weeks (Sun-Thu + Sat)
+        day_dates: dict[int, list[date]] = {}
+        for off in range(14):
+            dt_d = TODAY + timedelta(days=off)
+            day_dates.setdefault(dt_d.weekday(), []).append(dt_d)
+        for item in compiled.get("entries", []):
+            rc = item["room_code"]
+            if rc not in room_cap or rc in maint_rooms:
+                continue
+            try:
+                h1, m1 = map(int, item["start"].split(":"))
+                h2, m2 = map(int, item["end"].split(":"))
+            except Exception:
+                continue
+            if (h2, m2) <= (h1, m1):
+                continue
+            for dt_d in day_dates.get(item["day"], []):
+                add_booking(
+                    rc, dt_d, h1, m1, h2, m2,
+                    item["motive"][:180], item.get("program", "")[:110],
+                    item.get("teacher", "") or "UBMA Faculty",
+                    "cours_regulier", "deptinfo@univ-annaba.dz",
+                    "confirmee", eff=min(room_cap[rc], 38), source="R2",
+                )
 
     guard = 0
     while res_count < 150 and guard < 4000:

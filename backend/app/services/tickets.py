@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.auth import Actor
 from app.models import MaintenanceTicket, Room
@@ -98,13 +99,14 @@ def plan_ticket(db: Session, number: str, payload: TicketPlanIn, actor: Actor) -
     )
     t.impacted_count = len(impacted_list)
 
-    tl = list(t.workflow_timeline or [])
+    tl = [dict(s) for s in (t.workflow_timeline or [])]
     for step in tl:
         if step["step"] == "Planification":
             step["at"] = now_iso
             step["done"] = True
             step["actor"] = actor.login
     t.workflow_timeline = tl
+    flag_modified(t, 'workflow_timeline')
 
     notify_all_channels(
         db, t.declarer,
@@ -131,13 +133,14 @@ def progress_ticket(db: Session, number: str, payload: TicketProgressIn, actor: 
     if payload.progress > 0:
         t.status = "in_progress"
 
-    tl = list(t.workflow_timeline or [])
+    tl = [dict(s) for s in (t.workflow_timeline or [])]
     for step in tl:
         if step["step"] == "Intervention":
             step["at"] = now_iso
             step["done"] = True
             step["actor"] = actor.login
     t.workflow_timeline = tl
+    flag_modified(t, 'workflow_timeline')
 
     notify_all_channels(
         db, t.declarer,
@@ -160,13 +163,14 @@ def close_ticket(db: Session, number: str, payload: TicketCloseIn, actor: Actor)
     t.final_cost_dzd = payload.final_cost_dzd
     t.closed_at = now
 
-    tl = list(t.workflow_timeline or [])
+    tl = [dict(s) for s in (t.workflow_timeline or [])]
     for step in tl:
         if step["step"] in ("Planification", "Intervention", "Réception") and not step["done"]:
             step["at"] = now.isoformat()
             step["done"] = True
             step["actor"] = actor.login
     t.workflow_timeline = tl
+    flag_modified(t, 'workflow_timeline')
 
     # Reopen room only if no other active planned/in_progress ticket keeps it locked
     other_active = db.execute(

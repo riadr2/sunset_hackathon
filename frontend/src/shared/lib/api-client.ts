@@ -130,6 +130,7 @@ export const api = {
   stats: () => req<Stats>("/stats").then((r) => r.data),
   buildings: () => req<BuildingUnit[]>("/buildings").then((r) => r.data),
   hierarchy: () => req<HierarchyFaculty[]>("/hierarchy").then((r) => r.data),
+  timetablesPrograms: () => req<any>("/timetables/programs").then((r) => r.data),
   priorityRules: () => req<PriorityRule[]>("/priority-rules").then((r) => r.data),
   updatePriorityRule: (type: string, body: { rank: number; auto_confirm: boolean }) =>
     patchJson<PriorityRule>(`/priority-rules/${type}`, body),
