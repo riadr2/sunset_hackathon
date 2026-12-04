@@ -1,0 +1,126 @@
+import { lazy, Suspense } from "react";
+import { createBrowserRouter, Navigate, Outlet } from "react-router-dom";
+
+import { AppShell } from "./components/AppShell";
+import { CampusBackdrop } from "./components/CampusBackdrop";
+import { ProtectedRoute } from "./components/ProtectedRoute";
+import { QueryProvider } from "./providers/QueryProvider";
+import { SSEProvider } from "./providers/SSEProvider";
+import LoginPage from "@/features/auth/LoginPage";
+import { MANAGER_ROLES, type RoleCode } from "@/shared/types/api";
+import { WorkspaceStub } from "@/shared/ui/WorkspaceStub";
+
+const AskCampusPage = lazy(() => import("@/features/ask/AskCampusPage"));
+const BookingStudioPage = lazy(() => import("@/features/studio/BookingStudioPage"));
+const QrApprovePage = lazy(() => import("@/features/auth/QrApprovePage"));
+const DoorPage = lazy(() => import("@/features/door/DoorPage"));
+const VerifyQrPage = lazy(() => import("@/features/door/VerifyQrPage"));
+
+const Fallback = <div className="p-8 text-center text-xs text-white/60">...</div>;
+
+const EXAM_ROLES: RoleCode[] = ["A2", "A3", "N1", "N2", "N3"];
+const KEYS_ROLES: RoleCode[] = ["A2", "A3", "N1", "N2", "N3", "N4"];
+const GUARD_ROLES: RoleCode[] = ["A3", "N1", "N2", "N3", "N4"];
+
+export const router = createBrowserRouter([
+  {
+    element: (
+      <QueryProvider>
+        <SSEProvider />
+        <CampusBackdrop />
+        <Outlet />
+      </QueryProvider>
+    ),
+    children: [
+      { path: "/login", element: <LoginPage /> },
+      {
+        path: "/auth/qr/:sid",
+        element: (
+          <Suspense fallback={Fallback}>
+            <QrApprovePage />
+          </Suspense>
+        ),
+      },
+      {
+        path: "/salles/:code/porte",
+        element: (
+          <Suspense fallback={Fallback}>
+            <DoorPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: "/verify/:token",
+        element: (
+          <Suspense fallback={Fallback}>
+            <VerifyQrPage />
+          </Suspense>
+        ),
+      },
+      {
+        element: (
+          <ProtectedRoute>
+            <AppShell />
+          </ProtectedRoute>
+        ),
+        children: [
+          { path: "/", element: <Suspense fallback={Fallback}><AskCampusPage /></Suspense> },
+          { path: "/studio", element: <Suspense fallback={Fallback}><BookingStudioPage /></Suspense> },
+          { path: "/faults", element: <WorkspaceStub titleKey="navFaults" descKey="descFaults" /> },
+          { path: "/events", element: <WorkspaceStub titleKey="navEvents" descKey="descEvents" /> },
+          { path: "/lost-found", element: <WorkspaceStub titleKey="navLost" descKey="descLost" /> },
+          {
+            path: "/exams",
+            element: (
+              <ProtectedRoute allowedRoles={EXAM_ROLES}>
+                <WorkspaceStub titleKey="navExams" descKey="descExams" />
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: "/keys-gear",
+            element: (
+              <ProtectedRoute allowedRoles={KEYS_ROLES}>
+                <WorkspaceStub titleKey="navKeys" descKey="descKeys" />
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: "/guard-sweep",
+            element: (
+              <ProtectedRoute allowedRoles={GUARD_ROLES}>
+                <WorkspaceStub titleKey="navGuard" descKey="descGuard" />
+              </ProtectedRoute>
+            ),
+          },
+          { path: "/emergency", element: <WorkspaceStub titleKey="navEmergency" descKey="descEmergency" /> },
+          {
+            path: "/lab-benches",
+            element: (
+              <ProtectedRoute allowedRoles={KEYS_ROLES}>
+                <WorkspaceStub titleKey="navBenches" descKey="descBenches" />
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: "/energy",
+            element: (
+              <ProtectedRoute allowedRoles={MANAGER_ROLES}>
+                <WorkspaceStub titleKey="navEnergy" descKey="descEnergy" />
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: "/vault",
+            element: (
+              <ProtectedRoute allowedRoles={MANAGER_ROLES}>
+                <WorkspaceStub titleKey="navVault" descKey="descVault" />
+              </ProtectedRoute>
+            ),
+          },
+          { path: "*", element: <Navigate to="/" replace /> },
+        ],
+      },
+    ],
+  },
+]);

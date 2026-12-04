@@ -1,0 +1,54 @@
+from datetime import date, timedelta
+
+
+def test_ap01_availability_external(client):
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    r = client.get(
+        "/api/v1/rooms/ELN-43/availability",
+        params={"date_from": tomorrow, "time_from": "09:00"},
+    )
+    assert r.status_code == 200
+    assert r.json()["state"] in ("libre", "occupe", "maintenance")
+
+
+def test_m7_occupancy_report_and_exports(client):
+    r_json = client.get("/api/v1/reports/occupancy")
+    assert r_json.status_code == 200
+    assert "average_occupancy_pct" in r_json.json()
+
+    r_csv = client.get("/api/v1/reports/occupancy.csv")
+    assert r_csv.status_code == 200
+    assert "text/csv" in r_csv.headers["content-type"]
+
+    r_pdf = client.get("/api/v1/reports/occupancy.pdf")
+    assert r_pdf.status_code == 200
+    assert "application/pdf" in r_pdf.headers["content-type"]
+
+
+def test_m8_patrimoine_report_and_pdf(client):
+    r_json = client.get("/api/v1/patrimoine/annual-report")
+    assert r_json.status_code == 200
+    assert r_json.json()["total_units"] >= 5
+
+    r_pdf = client.get("/api/v1/patrimoine/annual-report.pdf")
+    assert r_pdf.status_code == 200
+    assert "application/pdf" in r_pdf.headers["content-type"]
+
+
+def test_n3_settings_priority_rules(client):
+    # A1 cannot update rules
+    r1 = client.patch(
+        "/api/v1/priority-rules/usage_libre",
+        json={"rank": 5, "auto_confirm": False},
+        headers={"X-Role": "A1"},
+    )
+    assert r1.status_code == 403
+
+    # N3 can update rules
+    r2 = client.patch(
+        "/api/v1/priority-rules/usage_libre",
+        json={"rank": 5, "auto_confirm": False},
+        headers={"X-Role": "N3"},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["auto_confirm"] is False

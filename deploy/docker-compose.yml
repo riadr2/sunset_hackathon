@@ -1,0 +1,36 @@
+name: sunset
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sunset
+      POSTGRES_PASSWORD: sunset
+      POSTGRES_DB: sunset
+    ports:
+      - "5432:5432"
+    volumes:
+      - sunset_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sunset -d sunset"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: ../deploy/api.Dockerfile
+    environment:
+      SUNSET_DATABASE_URL: postgresql+psycopg://sunset:sunset@db:5432/sunset
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "python -m app.seed.cli &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+volumes:
+  sunset_pgdata:

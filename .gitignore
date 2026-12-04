@@ -1,7 +1,9 @@
-venv/
+node_modules/
 .venv/
 __pycache__/
-node_modules/
+*.pyc
+.pytest_cache/
+dist/
+uploads/
 .env
 .DS_Store
-Thumbs.db

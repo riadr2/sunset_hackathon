@@ -1,0 +1,31 @@
+from app.models.entities import (
+    AuditEntry,
+    AuthChallenge,
+    Base,
+    BuildingUnit,
+    DemoUser,
+    MaintenanceTicket,
+    Notification,
+    PreventiveContract,
+    PriorityRule,
+    QrAuthSession,
+    Reservation,
+    Room,
+    WebAuthnCredential,
+)
+
+__all__ = [
+    "AuditEntry",
+    "AuthChallenge",
+    "Base",
+    "BuildingUnit",
+    "DemoUser",
+    "MaintenanceTicket",
+    "Notification",
+    "PreventiveContract",
+    "PriorityRule",
+    "QrAuthSession",
+    "Reservation",
+    "Room",
+    "WebAuthnCredential",
+]
