@@ -351,6 +351,56 @@ class AfterHoursPass(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class LabBench(Base):
+    """Research lab workstation / instrument bench across UBMA's 8 verified labs."""
+    __tablename__ = "lab_benches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lab_code: Mapped[str] = mapped_column(String(16))  # LRI, LABGED, LASE, LISCO, LRS, LR3MI, EcoSTAq, LASA
+    lab_name: Mapped[str] = mapped_column(String(160))
+    room_code: Mapped[str] = mapped_column(ForeignKey("rooms.code", ondelete="CASCADE"))
+    bench_name: Mapped[str] = mapped_column(String(140))
+    equipment_spec: Mapped[str] = mapped_column(String(200))
+    requires_safety_cert: Mapped[bool] = mapped_column(Boolean, default=False)
+    cooldown_min: Mapped[int] = mapped_column(Integer, default=30)
+    status: Mapped[str] = mapped_column(String(16), default="ready")  # ready | calibrating
+    last_calibrated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BenchBooking(Base):
+    """Granular bench reservations with instrument cooldown buffers."""
+    __tablename__ = "bench_bookings"
+    __table_args__ = (Index("ix_bench_window", "bench_id", "starts_at", "ends_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    bench_id: Mapped[int] = mapped_column(ForeignKey("lab_benches.id", ondelete="CASCADE"))
+    researcher_login: Mapped[str] = mapped_column(String(120))
+    researcher_name: Mapped[str] = mapped_column(String(120))
+    purpose: Mapped[str] = mapped_column(String(200))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    safety_attested: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(16), default="active")  # active | cancelled
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class FacilityAsset(Base):
+    """Specialized physical patrimony & equipment inventory for Restaurant, Library, and Sports Complex."""
+    __tablename__ = "facility_assets"
+    __table_args__ = (Index("ix_facility_kind", "facility_kind"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    facility_kind: Mapped[str] = mapped_column(String(24))  # restaurant | library | sports
+    zone_name: Mapped[str] = mapped_column(String(120))
+    asset_name: Mapped[str] = mapped_column(String(160))
+    category: Mapped[str] = mapped_column(String(40), default="Equipment")  # Infrastructure | Equipment | Furniture | Safety
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+    condition: Mapped[str] = mapped_column(String(16), default="good")  # good | fair | faulty
+    estimated_value_dzd: Mapped[int] = mapped_column(Integer, default=0)
+    notes: Mapped[str] = mapped_column(String(240), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 @event.listens_for(Base.metadata, "after_create")
 def _install_postgres_exclusion_constraint(target, connection, **kw):
     if connection.dialect.name != "postgresql":

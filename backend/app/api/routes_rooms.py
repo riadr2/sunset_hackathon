@@ -152,3 +152,20 @@ def patch_room(
     db.commit()
     db.refresh(r)
     return _room_out(db, r)
+
+
+@router.delete("/{code}", status_code=200)
+def delete_room(
+    code: str,
+    db: Session = Depends(get_db),
+    actor: Actor = Depends(require_actor),
+):
+    if not can_manage_rooms(actor.role):
+        raise HTTPException(403, "Room deletion restricted to A3/N1/N2/N3")
+    r = db.execute(select(Room).where(Room.code == code)).scalar_one_or_none()
+    if not r:
+        raise HTTPException(404, f"Room {code} not found")
+    db.delete(r)
+    add_audit(db, actor.login, actor.role.value, "room.deleted", "room", code, r.name)
+    db.commit()
+    return {"deleted": True, "code": code}

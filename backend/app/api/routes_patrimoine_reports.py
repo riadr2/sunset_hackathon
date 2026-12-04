@@ -1,6 +1,7 @@
 """M7 (CA-05 Occupancy Reports + CSV/PDF) & M8 (PA-01..04 Patrimoine Hierarchy & Plans)."""
 from pathlib import Path
 
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -128,3 +129,49 @@ def export_occupancy_pdf(db: Session = Depends(get_db)):
         media_type="application/pdf",
         headers={"Content-Disposition": "attachment; filename=rapport_occupation_r13.pdf"},
     )
+
+
+class UnitPatchIn(BaseModel):
+    name: str | None = None
+    floors: int | None = None
+    surface_m2: int | None = None
+    built_year: int | None = None
+    condition_state: str | None = None
+    estimated_value_dzd: int | None = None
+    affectation: str | None = None
+
+@router.patch("/patrimoine/units/{code}", response_model=BuildingUnitOut)
+def patch_unit(
+    code: str,
+    payload: UnitPatchIn,
+    db: Session = Depends(get_db),
+    actor: Actor = Depends(require_actor),
+):
+    if not can_manage_maintenance(actor.role):
+        raise HTTPException(403, "Unit modification restricted to A3/N1/N2/N3")
+    u = db.execute(select(BuildingUnit).where(BuildingUnit.code == code)).scalar_one_or_none()
+    if not u:
+        raise HTTPException(404, f"Unit {code} not found")
+    data = payload.model_dump(exclude_unset=True)
+    for k, v in data.items():
+        setattr(u, k, v)
+    add_audit(db, actor.login, actor.role.value, "patrimoine.unit_updated", "building_unit", code, str(data))
+    db.commit()
+    db.refresh(u)
+    return u
+
+@router.delete("/patrimoine/units/{code}")
+def delete_unit(
+    code: str,
+    db: Session = Depends(get_db),
+    actor: Actor = Depends(require_actor),
+):
+    if not can_manage_maintenance(actor.role):
+        raise HTTPException(403, "Unit deletion restricted to A3/N1/N2/N3")
+    u = db.execute(select(BuildingUnit).where(BuildingUnit.code == code)).scalar_one_or_none()
+    if not u:
+        raise HTTPException(404, f"Unit {code} not found")
+    db.delete(u)
+    add_audit(db, actor.login, actor.role.value, "patrimoine.unit_deleted", "building_unit", code, u.name)
+    db.commit()
+    return {"deleted": True, "code": code}

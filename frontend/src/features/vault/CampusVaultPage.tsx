@@ -1,0 +1,1589 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Activity,
+  BarChart3,
+  Building2,
+  Database,
+  Download,
+  Edit2,
+  FileText,
+  Layers,
+  Plus,
+  RefreshCw,
+  Search,
+  Send,
+  Shield,
+  Sliders,
+  Trash2,
+  Upload,
+  UserPlus,
+  X,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+
+import { api } from "@/shared/lib/api-client";
+import { fmtDateTime, fmtDzd, fmtNum } from "@/shared/lib/format";
+import { buildingLabel, floorLabel, spaceTypeLabel } from "@/shared/lib/labels";
+import { reservationKeys, roomKeys } from "@/shared/lib/query-keys";
+import { GlassSelect } from "@/shared/ui/GlassSelect";
+import type { PriorityRule, RankedRoom } from "@/shared/types/api";
+import { useSession } from "@/stores/session";
+
+type VaultTab = "spaces" | "buildings" | "users" | "reports" | "rules" | "backup";
+
+const SPACE_OPTIONS = [
+  { value: "amphi", label: "Lecture Hall (Amphi)" },
+  { value: "td_tp", label: "TD / TP Room" },
+  { value: "labo", label: "Lab / Computing" },
+  { value: "reunion", label: "Meeting Room" },
+  { value: "visio", label: "Video Conference" },
+  { value: "sport", label: "Sports Hall" },
+];
+
+const ROLES = [
+  { value: "A1", label: "A1 · Student (Étudiant)" },
+  { value: "A2", label: "A2 · Teacher (Enseignant)" },
+  { value: "A3", label: "A3 · Staff (Personnel ATS)" },
+  { value: "N1", label: "N1 · Dept. Head (Chef Dépt)" },
+  { value: "N2", label: "N2 · Dean (Doyen)" },
+  { value: "N3", label: "N3 · Rectorate (Rectorat)" },
+  { value: "N4", label: "N4 · Lab Director (Dir. Labo)" },
+];
+
+const COPY = {
+  en: {
+    title: "Campus Vault",
+    sub: "Full institutional governance: manage rooms, buildings, user accounts, occupancy reports, and database backups.",
+    tabSpaces: "Classrooms & Labs",
+    tabBuildings: "Buildings & Blocs",
+    tabUsers: "Accounts & Directory",
+    tabReports: "Reports & Analytics",
+    tabRules: "Rules & Audit",
+    tabBackup: "Backup & API Lab",
+    addSpace: "Add Classroom",
+    editSpace: "Edit Classroom",
+    addUnit: "Add Building / Bloc",
+    editUnit: "Edit Building / Bloc",
+    addUser: "Create Account",
+    editUser: "Edit Account",
+    closeForm: "Cancel",
+    searchPh: "Search...",
+    code: "Code",
+    name: "Name",
+    type: "Type",
+    building: "Building",
+    floor: "Floor",
+    capacity: "Capacity",
+    department: "Department",
+    actions: "Actions",
+    edit: "Edit",
+    delete: "Delete",
+    confirmDelete: "Are you sure you want to delete",
+    uploadPlan: "Upload Plan (PDF/DWG)",
+    annualPdf: "Annual Asset PDF",
+    occPdf: "Occupancy PDF",
+    occCsv: "Export CSV",
+    peakTitle: "Campus Peak Lecture Hours",
+    priorityTitle: "Booking Priority Hierarchy",
+    readOnlyN3: "Read-only (Rectorate N3 required to edit)",
+    auditTitle: "Timestamped Audit Trail",
+    backupTitle: "Campus Database Backup & Restore",
+    backupSub: "Export the full campus configuration to JSON, or restore from a file to set up the system from scratch.",
+    downloadBackup: "Download Campus Config (JSON)",
+    uploadRestore: "Restore from JSON File",
+    restoring: "Restoring database...",
+    apiClient: "External Timetable & Event API Test",
+    checkAvail: "Check Availability",
+    bookR2: "Book via Timetable API",
+    budgetMock: "Maintenance Budget Pre-Check",
+    runBudget: "Validate Quote",
+  },
+  ar: {
+    title: "خزينة الحرم والربط",
+    sub: "الإدارة المؤسسية الشاملة: تسيير القاعات، المباني، حسابات المستخدمين، تقارير الإشغال والنسخ الاحتياطي.",
+    tabSpaces: "القاعات والمخابر",
+    tabBuildings: "المباني والأجنحة",
+    tabUsers: "الحسابات والدليل",
+    tabReports: "التقارير والإحصائيات",
+    tabRules: "الأولويات والسجل",
+    tabBackup: "النسخ الاحتياطي والربط",
+    addSpace: "إضافة قاعة",
+    editSpace: "تعديل قاعة",
+    addUnit: "إضافة جناح / مبنى",
+    editUnit: "تعديل جناح / مبنى",
+    addUser: "إنشاء حساب",
+    editUser: "تعديل حساب",
+    closeForm: "إلغاء",
+    searchPh: "بحث...",
+    code: "الرمز",
+    name: "الاسم",
+    type: "النوع",
+    building: "المبنى",
+    floor: "الطابق",
+    capacity: "السعة",
+    department: "القسم",
+    actions: "العمليات",
+    edit: "تعديل",
+    delete: "حذف",
+    confirmDelete: "هل أنت متأكد من حذف",
+    uploadPlan: "رفع مخطط (PDF/DWG)",
+    annualPdf: "التقرير السنوي PDF",
+    occPdf: "تقرير الإشغال PDF",
+    occCsv: "تصدير CSV",
+    peakTitle: "ساعات الذروة بالقطب الجامعي",
+    priorityTitle: "سلم أولويات الحجز",
+    readOnlyN3: "للقراءة فقط (التعديل مخصص لرئاسة الجامعة N3)",
+    auditTitle: "سجل العمليات المؤرخ",
+    backupTitle: "النسخ الاحتياطي واستعادة البيانات",
+    backupSub: "تصدير كامل إعدادات الحرم إلى ملف JSON، أو الاستيراد لتهيئة النظام من الصفر.",
+    downloadBackup: "تحميل النسخة الاحتياطية (JSON)",
+    uploadRestore: "استعادة من ملف JSON",
+    restoring: "جاري الاستعادة...",
+    apiClient: "اختبار واجهة ربط الجداول والتظاهرات",
+    checkAvail: "فحص التوفر",
+    bookR2: "حجز عبر واجهة الجداول",
+    budgetMock: "محاكي اعتماد ميزانية الصيانة",
+    runBudget: "فحص المبلغ",
+  },
+};
+
+export default function CampusVaultPage() {
+  const qc = useQueryClient();
+  const { user, lang } = useSession();
+  const t = COPY[lang];
+  const isRectorat = user?.role === "N3";
+
+  const [tab, setTab] = useState<VaultTab>("spaces");
+  const [q, setQ] = useState("");
+
+  // Smooth INLINE Room Editor state
+  const [roomEditorOpen, setRoomEditorOpen] = useState(false);
+  const [editingRoomCode, setEditingRoomCode] = useState<string | null>(null);
+  const [rCode, setRCode] = useState("");
+  const [rName, setRName] = useState("");
+  const [rType, setRType] = useState("td_tp");
+  const [rBld, setRBld] = useState("BLOC-A");
+  const [rFloor, setRFloor] = useState(0);
+  const [rNom, setRNom] = useState(40);
+  const [rMax, setRMax] = useState(46);
+  const [rDept, setRDept] = useState("Informatique");
+  const [rArea, setRArea] = useState(55);
+  const [rVp, setRVp] = useState(true);
+  const [rTbi, setRTbi] = useState(false);
+  const [rClim, setRClim] = useState(false);
+  const [rPmr, setRPmr] = useState(false);
+  const [rReseau, setRReseau] = useState(true);
+
+  // Smooth INLINE Building Unit Editor state
+  const [unitEditorOpen, setUnitEditorOpen] = useState(false);
+  const [editingUnitCode, setEditingUnitCode] = useState<string | null>(null);
+  const [uCode, setUCode] = useState("");
+  const [uName, setUName] = useState("");
+  const [uType, setUType] = useState("batiment");
+  const [uFloors, setUFloors] = useState(3);
+  const [uSurface, setUSurface] = useState(4500);
+  const [uYear, setUYear] = useState(2008);
+  const [uVal, setUVal] = useState(120000000);
+  const [uAffect, setUAffect] = useState("");
+
+  // Smooth INLINE User Editor state
+  const [userEditorOpen, setUserEditorOpen] = useState(false);
+  const [editingUserId, setEditingUserId] = useState<number | null>(null);
+  const [uRole, setURole] = useState("A2");
+  const [uFullName, setUFullName] = useState("");
+  const [uLogin, setULogin] = useState("");
+  const [uUserDept, setUUserDept] = useState("Informatique");
+  const [uPassword, setUPassword] = useState("sunset-demo");
+  const [uTotp, setUTotp] = useState(false);
+
+  // API Lab state
+  const [availRoom, setAvailRoom] = useState("AMPHI-01");
+  const [availDate, setAvailDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [availTime, setAvailTime] = useState("10:00");
+  const [availResult, setAvailResult] = useState<any>(null);
+  const [mockQuote, setMockQuote] = useState(150000);
+  const [r7Result, setR7Result] = useState<any>(null);
+  const [hoveredPeak, setHoveredPeak] = useState<any | null>(null);
+
+  // Queries
+  const { data: allRoomsRes } = useQuery({
+    queryKey: roomKeys.search({ vaultRooms: true }),
+    queryFn: ({ signal }) => api.search({ include_all: "true" }, signal),
+  });
+
+  const { data: units = [] } = useQuery({
+    queryKey: ["patrimoine-units"],
+    queryFn: () => api.patrimoineUnits(),
+  });
+
+  const { data: buildings = [] } = useQuery({
+    queryKey: ["buildings"],
+    queryFn: () => api.buildings(),
+  });
+
+  const { data: vaultUsers = [] } = useQuery({
+    queryKey: ["vault-users"],
+    queryFn: () => api.vaultUsers(),
+    enabled: tab === "users",
+  });
+
+  const { data: annualRep } = useQuery({
+    queryKey: ["annual-report"],
+    queryFn: () => api.annualReport(),
+  });
+
+  const { data: occRep } = useQuery({
+    queryKey: ["occupancy-report"],
+    queryFn: () => api.occupancyReport(),
+  });
+
+  const { data: rules = [] } = useQuery({
+    queryKey: ["priority-rules"],
+    queryFn: () => api.priorityRules(),
+  });
+
+  const { data: auditLogs = [] } = useQuery({
+    queryKey: ["audit-logs"],
+    queryFn: () => api.auditLogs(80),
+    enabled: tab === "rules",
+    refetchInterval: 10_000,
+  });
+
+  const rooms = allRoomsRes?.data.rooms ?? [];
+
+  const filteredRooms = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return rooms;
+    return rooms.filter((r) =>
+      `${r.code} ${r.name} ${r.department} ${r.building_code} ${r.space_type}`.toLowerCase().includes(needle)
+    );
+  }, [rooms, q]);
+
+  const filteredUsers = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return vaultUsers;
+    return vaultUsers.filter((u: any) =>
+      `${u.name} ${u.login} ${u.role} ${u.department}`.toLowerCase().includes(needle)
+    );
+  }, [vaultUsers, q]);
+
+  // Mutations
+  const saveRoomMut = useMutation({
+    mutationFn: async () => {
+      const payload = {
+        name: rName.trim(),
+        space_type: rType,
+        building_code: rBld,
+        floor: Number(rFloor),
+        capacity_nom: Number(rNom),
+        capacity_max: Number(rMax),
+        department: rDept.trim(),
+        surface_m2: Number(rArea),
+        equipment: { vp: rVp, tbi: rTbi, clim: rClim, pmr: rPmr, reseau: rReseau },
+      };
+      if (editingRoomCode) {
+        return api.patchRoom(editingRoomCode, payload);
+      }
+      return api.createRoom({
+        ...payload,
+        code: rCode.trim().toUpperCase(),
+        manager: user?.name || "Mme L. Benali",
+        status: "disponible",
+        built_year: 2015,
+      });
+    },
+    onSuccess: () => {
+      toast.success(editingRoomCode ? "Room updated successfully" : "Room created successfully");
+      setRoomEditorOpen(false);
+      setEditingRoomCode(null);
+      void qc.invalidateQueries({ queryKey: roomKeys.all });
+    },
+    onError: (err: any) => toast.error(err.detail?.message || err.detail || "Room action failed"),
+  });
+
+  const deleteRoomMut = useMutation({
+    mutationFn: (code: string) => api.deleteRoom(code),
+    onSuccess: (res) => {
+      toast.success(`Deleted room ${res.code}`);
+      void qc.invalidateQueries({ queryKey: roomKeys.all });
+    },
+    onError: (err: any) => toast.error(err.detail?.message || "Could not delete room"),
+  });
+
+  const saveUnitMut = useMutation({
+    mutationFn: async () => {
+      if (editingUnitCode) {
+        return api.updateUnit(editingUnitCode, {
+          name: uName.trim(),
+          floors: Number(uFloors),
+          surface_m2: Number(uSurface),
+          built_year: Number(uYear),
+          estimated_value_dzd: Number(uVal),
+          affectation: uAffect.trim(),
+        });
+      }
+      return api.createUnit({
+        code: uCode.trim().toUpperCase(),
+        name: uName.trim(),
+        unit_type: uType as any,
+        floors: Number(uFloors),
+        surface_m2: Number(uSurface),
+        built_year: Number(uYear),
+        estimated_value_dzd: Number(uVal),
+        affectation: uAffect.trim(),
+      });
+    },
+    onSuccess: () => {
+      toast.success(editingUnitCode ? "Building unit updated" : "Building unit created");
+      setUnitEditorOpen(false);
+      setEditingUnitCode(null);
+      void qc.invalidateQueries({ queryKey: ["patrimoine-units"] });
+    },
+    onError: (err: any) => toast.error(err.detail?.message || "Could not save unit"),
+  });
+
+  const deleteUnitMut = useMutation({
+    mutationFn: (code: string) => api.deleteUnit(code),
+    onSuccess: (res) => {
+      toast.success(`Deleted unit ${res.code}`);
+      void qc.invalidateQueries({ queryKey: ["patrimoine-units"] });
+    },
+    onError: (err: any) => toast.error(err.detail?.message || "Could not delete unit"),
+  });
+
+  const uploadPlanMut = useMutation({
+    mutationFn: ({ code, file }: { code: string; file: File }) => api.uploadPlan(code, file),
+    onSuccess: (res) => {
+      toast.success(`Plan uploaded for ${res.code}`);
+      void qc.invalidateQueries({ queryKey: ["patrimoine-units"] });
+    },
+    onError: (err: any) => toast.error(err.detail?.message || "Upload failed"),
+  });
+
+  const saveUserMut = useMutation({
+    mutationFn: async () => {
+      const payload = {
+        role: uRole,
+        name: uFullName.trim(),
+        department: uUserDept.trim(),
+        password: uPassword || undefined,
+        totp_enabled: uTotp,
+      };
+      if (editingUserId) {
+        return api.updateVaultUser(editingUserId, payload);
+      }
+      return api.createVaultUser({
+        ...payload,
+        login: uLogin.trim().toLowerCase(),
+      });
+    },
+    onSuccess: () => {
+      toast.success(editingUserId ? "Account updated" : "Account created");
+      setUserEditorOpen(false);
+      setEditingUserId(null);
+      void qc.invalidateQueries({ queryKey: ["vault-users"] });
+      void qc.invalidateQueries({ queryKey: ["demo-users"] });
+    },
+    onError: (err: any) => toast.error(err.detail?.message || "User action failed"),
+  });
+
+  const deleteUserMut = useMutation({
+    mutationFn: (id: number) => api.deleteVaultUser(id),
+    onSuccess: (res) => {
+      toast.success(`Deleted account ${res.login}`);
+      void qc.invalidateQueries({ queryKey: ["vault-users"] });
+      void qc.invalidateQueries({ queryKey: ["demo-users"] });
+    },
+    onError: (err: any) => toast.error(err.detail?.message || "Could not delete account"),
+  });
+
+  const updateRuleMut = useMutation({
+    mutationFn: ({ type, rank, auto_confirm }: { type: string; rank: number; auto_confirm: boolean }) =>
+      api.updatePriorityRule(type, { rank, auto_confirm }),
+    onSuccess: (u) => {
+      toast.success(`Updated rule: ${u.label}`);
+      void qc.invalidateQueries({ queryKey: ["priority-rules"] });
+      void qc.invalidateQueries({ queryKey: ["audit-logs"] });
+    },
+    onError: (err: any) => toast.error(err.detail?.message || err.detail || "Rectorate (N3) required"),
+  });
+
+  const downloadBackup = async () => {
+    try {
+      const data = await api.vaultBackup();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ubma_campus_config_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Campus JSON configuration downloaded");
+    } catch {
+      toast.error("Could not export configuration");
+    }
+  };
+
+  const restoreBackupMut = useMutation({
+    mutationFn: (jsonPayload: any) => api.vaultRestore(jsonPayload),
+    onSuccess: (res) => {
+      toast.success(`Restored ${res.rooms_processed} rooms, ${res.units_processed} units, and ${res.users_processed} accounts!`);
+      void qc.invalidateQueries();
+    },
+    onError: (err: any) => toast.error(err.detail?.message || "Restore failed"),
+  });
+
+  const handleRestoreFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const parsed = JSON.parse(evt.target?.result as string);
+        restoreBackupMut.mutate(parsed);
+      } catch {
+        toast.error("Invalid JSON configuration file");
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const availMut = useMutation({
+    mutationFn: () => api.roomAvailability(availRoom, { date_from: availDate, time_from: availTime }),
+    onSuccess: (d) => setAvailResult(d),
+  });
+
+  const bookViaR2Mut = useMutation({
+    mutationFn: () => {
+      const s = new Date(`${availDate}T${availTime}:00Z`);
+      const e = new Date(s.getTime() + 90 * 60_000);
+      return api.createReservation({
+        room_code: availRoom,
+        starts_at: s.toISOString(),
+        ends_at: e.toISOString(),
+        usage: "cours_regulier",
+        effectif: 30,
+        motive: "Scheduled via Timetable API",
+        source: "R2",
+      });
+    },
+    onSuccess: (res) => {
+      toast.success(`Created booking #${res.id} via Timetable API`);
+      void qc.invalidateQueries({ queryKey: reservationKeys.all });
+      void qc.invalidateQueries({ queryKey: roomKeys.all });
+    },
+    onError: (err: any) => toast.error(err.detail?.message || "Conflict"),
+  });
+
+  const r7Mut = useMutation({
+    mutationFn: () => api.validateR7Mgx(Number(mockQuote)),
+    onSuccess: (d) => setR7Result(d),
+  });
+
+  const openNewRoomForm = () => {
+    setEditingRoomCode(null);
+    setRCode("");
+    setRName("");
+    setRType("td_tp");
+    setRBld(buildings[0]?.code || "BLOC-A");
+    setRFloor(0);
+    setRNom(40);
+    setRMax(46);
+    setRDept("Informatique");
+    setRArea(55);
+    setRVp(true);
+    setRTbi(false);
+    setRClim(false);
+    setRPmr(false);
+    setRReseau(true);
+    setRoomEditorOpen(true);
+  };
+
+  const openEditRoomForm = (r: RankedRoom) => {
+    setEditingRoomCode(r.code);
+    setRCode(r.code);
+    setRName(r.name);
+    setRType(r.space_type);
+    setRBld(r.building_code);
+    setRFloor(r.floor);
+    setRNom(r.capacity_nom);
+    setRMax(r.capacity_max);
+    setRDept(r.department);
+    setRArea(r.surface_m2);
+    setRVp(!!r.equipment?.vp);
+    setRTbi(!!r.equipment?.tbi);
+    setRClim(!!r.equipment?.clim);
+    setRPmr(!!r.equipment?.pmr);
+    setRReseau(!!r.equipment?.reseau);
+    setRoomEditorOpen(true);
+  };
+
+  const openNewUserForm = () => {
+    setEditingUserId(null);
+    setURole("A2");
+    setUFullName("");
+    setULogin("");
+    setUUserDept("Informatique");
+    setUPassword("sunset-demo");
+    setUTotp(false);
+    setUserEditorOpen(true);
+  };
+
+  const openEditUserForm = (u: any) => {
+    setEditingUserId(u.id);
+    setURole(u.role);
+    setUFullName(u.name);
+    setULogin(u.login);
+    setUUserDept(u.department);
+    setUPassword("");
+    setUTotp(!!u.totp_enabled);
+    setUserEditorOpen(true);
+  };
+
+  return (
+    <div className="space-y-5 pb-12">
+      {/* ================= HEADER & TABS ================= */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{t.title}</h1>
+          <p className="text-xs text-white/70">{t.sub}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-white/20 bg-white/[0.10] p-1 backdrop-blur-2xl text-xs">
+          {(
+            [
+              ["spaces", t.tabSpaces],
+              ["buildings", t.tabBuildings],
+              ["users", t.tabUsers],
+              ["reports", t.tabReports],
+              ["rules", t.tabRules],
+              ["backup", t.tabBackup],
+            ] as const
+          ).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => {
+                setTab(val);
+                setQ("");
+                setRoomEditorOpen(false);
+                setUnitEditorOpen(false);
+                setUserEditorOpen(false);
+              }}
+              className={`rounded-xl px-3.5 py-1.5 font-medium transition-all ${
+                tab === val ? "bg-white text-[#0B141A] font-semibold shadow-sm" : "text-white/80 hover:text-white"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ================= TAB 1: CLASSROOMS & LABS (FULL INVENTORY & INLINE CRUD) ================= */}
+      {tab === "spaces" && (
+        <div className="space-y-4 animate-tab-enter text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 rounded-xl border border-white/20 bg-black/25 px-3 py-1.5 w-full sm:w-72">
+              <Search className="size-3.5 text-white/50" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={t.searchPh}
+                className="w-full bg-transparent text-xs text-white placeholder:text-white/40 outline-none"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (roomEditorOpen) {
+                  setRoomEditorOpen(false);
+                  setEditingRoomCode(null);
+                } else {
+                  openNewRoomForm();
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 font-semibold text-[#0B141A] hover:bg-slate-200"
+            >
+              {roomEditorOpen ? <X className="size-4" /> : <Plus className="size-4" />}
+              <span>{roomEditorOpen ? t.closeForm : t.addSpace}</span>
+            </button>
+          </div>
+
+          {/* Smooth INLINE Classroom Editor Card */}
+          {roomEditorOpen && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveRoomMut.mutate();
+              }}
+              className="animate-auth-enter rounded-2xl border border-white/30 bg-white/[0.16] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.4),0_20px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-white/15 pb-2.5">
+                <h3 className="text-sm font-semibold text-white">
+                  {editingRoomCode ? `${t.editSpace}: ${editingRoomCode}` : t.addSpace}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoomEditorOpen(false);
+                    setEditingRoomCode(null);
+                  }}
+                  className="rounded-lg p-1 text-white/70 hover:bg-white/10 hover:text-white"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-4">
+                <div>
+                  <label className="mb-1 block text-white/75">{t.code}</label>
+                  <input
+                    required
+                    disabled={!!editingRoomCode}
+                    value={rCode}
+                    onChange={(e) => setRCode(e.target.value)}
+                    placeholder="ELN-44"
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono uppercase text-white outline-none disabled:opacity-50"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-white/75">{t.name}</label>
+                  <input
+                    required
+                    value={rName}
+                    onChange={(e) => setRName(e.target.value)}
+                    placeholder="Salle TD ELN-44"
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-white/75">{t.type}</label>
+                  <GlassSelect value={rType} onChange={setRType} options={SPACE_OPTIONS} />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-5 items-end">
+                <div>
+                  <label className="mb-1 block text-white/75">{t.building}</label>
+                  <GlassSelect
+                    value={rBld}
+                    onChange={setRBld}
+                    options={buildings.map((b: any) => ({ value: b.code, label: b.code }))}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-white/75">{t.department}</label>
+                  <input
+                    value={rDept}
+                    onChange={(e) => setRDept(e.target.value)}
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-white/75">{t.floor}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={5}
+                    value={rFloor}
+                    onChange={(e) => setRFloor(Number(e.target.value))}
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-white/75">Nom. / Max</label>
+                  <div className="grid grid-cols-2 gap-1">
+                    <input
+                      type="number"
+                      min={1}
+                      value={rNom}
+                      onChange={(e) => setRNom(Number(e.target.value))}
+                      className="rounded-xl border border-white/20 bg-white/[0.08] px-2 py-2 font-mono text-white outline-none"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      value={rMax}
+                      onChange={(e) => setRMax(Number(e.target.value))}
+                      className="rounded-xl border border-white/20 bg-white/[0.08] px-2 py-2 font-mono text-white outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-white/75">Area (m²)</label>
+                  <input
+                    type="number"
+                    min={10}
+                    value={rArea}
+                    onChange={(e) => setRArea(Number(e.target.value))}
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono text-white outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-white/15 bg-black/25 p-3 space-y-2">
+                <span className="block text-white/70">Hardware & Access Equipment:</span>
+                <div className="flex flex-wrap gap-4 text-white/90">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" checked={rVp} onChange={(e) => setRVp(e.target.checked)} />
+                    <span>Projector (VP)</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" checked={rTbi} onChange={(e) => setRTbi(e.target.checked)} />
+                    <span>Smartboard (TBI)</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" checked={rClim} onChange={(e) => setRClim(e.target.checked)} />
+                    <span>A/C (Clim)</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" checked={rPmr} onChange={(e) => setRPmr(e.target.checked)} />
+                    <span>PMR Step-Free</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" checked={rReseau} onChange={(e) => setRReseau(e.target.checked)} />
+                    <span>Ethernet / Wi-Fi</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoomEditorOpen(false);
+                    setEditingRoomCode(null);
+                  }}
+                  className="rounded-xl border border-white/20 px-4 py-2 text-white/80"
+                >
+                  {t.closeForm}
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveRoomMut.isPending}
+                  className="rounded-xl bg-white px-5 py-2 font-semibold text-[#0B141A] hover:bg-slate-200"
+                >
+                  {saveRoomMut.isPending ? "Saving..." : editingRoomCode ? "Update Room" : t.addSpace}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="rounded-2xl border border-white/20 bg-white/[0.11] shadow-[inset_0_1px_1px_rgba(255,255,255,0.28)] backdrop-blur-2xl overflow-x-auto">
+            <table className="w-full text-start text-xs text-white">
+              <thead className="border-b border-white/15 bg-black/25 text-white/70 font-mono text-[11px]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">{t.code}</th>
+                  <th className="px-4 py-3 font-semibold">{t.type}</th>
+                  <th className="px-4 py-3 font-semibold">{t.building}</th>
+                  <th className="px-4 py-3 font-semibold">{t.capacity}</th>
+                  <th className="px-4 py-3 font-semibold">{t.department}</th>
+                  <th className="px-4 py-3 text-end font-semibold">{t.actions}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/10">
+                {filteredRooms.slice(0, 80).map((r) => (
+                  <tr key={r.code} className="hover:bg-white/[0.05] transition-colors">
+                    <td className="px-4 py-3 font-mono font-bold text-teal-200">{r.code}</td>
+                    <td className="px-4 py-3">{spaceTypeLabel(r.space_type, lang)}</td>
+                    <td className="px-4 py-3 text-white/80">
+                      {buildingLabel(r.building_code, lang)} · {floorLabel(r.floor, lang)}
+                    </td>
+                    <td className="px-4 py-3 font-mono">
+                      {r.capacity_nom} / {r.capacity_max}
+                    </td>
+                    <td className="px-4 py-3 text-white/85">{r.department}</td>
+                    <td className="px-4 py-3 text-end">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditRoomForm(r)}
+                          className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white"
+                          title={t.edit}
+                        >
+                          <Edit2 className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`${t.confirmDelete} ${r.code}?`)) {
+                              deleteRoomMut.mutate(r.code);
+                            }
+                          }}
+                          className="rounded-lg p-1.5 text-rose-300 hover:bg-rose-500/20"
+                          title={t.delete}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ================= TAB 2: BUILDINGS, BLOCS & ARCHITECTURAL PLANS ================= */}
+      {tab === "buildings" && (
+        <div className="space-y-4 animate-tab-enter text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-3">
+              <div className="rounded-xl border border-white/20 bg-white/[0.10] px-4 py-2 backdrop-blur-xl">
+                <span className="text-white/60 me-2">Surface:</span>
+                <strong className="font-mono text-white">{fmtNum(annualRep?.total_surface_m2 || 0)} m²</strong>
+              </div>
+              <div className="rounded-xl border border-white/20 bg-white/[0.10] px-4 py-2 backdrop-blur-xl">
+                <span className="text-white/60 me-2">Est. Asset Value:</span>
+                <strong className="font-mono text-white">{fmtDzd(annualRep?.total_estimated_value_dzd || 0)}</strong>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (unitEditorOpen) {
+                  setUnitEditorOpen(false);
+                  setEditingUnitCode(null);
+                } else {
+                  setEditingUnitCode(null);
+                  setUCode("");
+                  setUName("");
+                  setUType("batiment");
+                  setUFloors(3);
+                  setUSurface(4500);
+                  setUYear(2008);
+                  setUVal(120000000);
+                  setUAffect("");
+                  setUnitEditorOpen(true);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 font-semibold text-[#0B141A] hover:bg-slate-200"
+            >
+              {unitEditorOpen ? <X className="size-4" /> : <Plus className="size-4" />}
+              <span>{unitEditorOpen ? t.closeForm : t.addUnit}</span>
+            </button>
+          </div>
+
+          {/* Smooth INLINE Building Unit Editor Card */}
+          {unitEditorOpen && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveUnitMut.mutate();
+              }}
+              className="animate-auth-enter rounded-2xl border border-white/30 bg-white/[0.16] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.4),0_20px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl space-y-3.5"
+            >
+              <div className="flex items-center justify-between border-b border-white/15 pb-2.5">
+                <h3 className="text-sm font-semibold text-white">
+                  {editingUnitCode ? `${t.editUnit}: ${editingUnitCode}` : t.addUnit}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUnitEditorOpen(false);
+                    setEditingUnitCode(null);
+                  }}
+                  className="rounded-lg p-1 text-white/70 hover:bg-white/10 hover:text-white"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-white/75">{t.code}</label>
+                  <input
+                    required
+                    disabled={!!editingUnitCode}
+                    value={uCode}
+                    onChange={(e) => setUCode(e.target.value)}
+                    placeholder="BLOC-Z"
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono uppercase text-white outline-none disabled:opacity-50"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-white/75">{t.type}</label>
+                  <GlassSelect
+                    value={uType}
+                    onChange={setUType}
+                    options={[
+                      { value: "batiment", label: "Building / Bloc" },
+                      { value: "faculte", label: "Faculty" },
+                      { value: "bloc", label: "Wing / Annex" },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-white/75">{t.name}</label>
+                <input
+                  required
+                  value={uName}
+                  onChange={(e) => setUName(e.target.value)}
+                  placeholder="Bloc Z — Génie Biomédical"
+                  className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-white outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="mb-1 block text-white/75">{t.floor}</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={uFloors}
+                    onChange={(e) => setUFloors(Number(e.target.value))}
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-white/75">Area (m²)</label>
+                  <input
+                    type="number"
+                    min={100}
+                    value={uSurface}
+                    onChange={(e) => setUSurface(Number(e.target.value))}
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-white/75">Built Year</label>
+                  <input
+                    type="number"
+                    min={1970}
+                    max={2030}
+                    value={uYear}
+                    onChange={(e) => setUYear(Number(e.target.value))}
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono text-white outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-white/75">Valuation (DA)</label>
+                <input
+                  type="number"
+                  step={10000000}
+                  value={uVal}
+                  onChange={(e) => setUVal(Number(e.target.value))}
+                  className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono text-white outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUnitEditorOpen(false);
+                    setEditingUnitCode(null);
+                  }}
+                  className="rounded-xl border border-white/20 px-4 py-2 text-white/80"
+                >
+                  {t.closeForm}
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveUnitMut.isPending}
+                  className="rounded-xl bg-white px-5 py-2 font-semibold text-[#0B141A] hover:bg-slate-200"
+                >
+                  {saveUnitMut.isPending ? "Saving..." : editingUnitCode ? "Update Unit" : t.addUnit}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="rounded-2xl border border-white/20 bg-white/[0.11] shadow-[inset_0_1px_1px_rgba(255,255,255,0.28)] backdrop-blur-2xl divide-y divide-white/10 overflow-hidden">
+            {units.map((u) => (
+              <div key={u.code} className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-white/[0.04]">
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded bg-white/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-teal-200">
+                      {u.unit_type}
+                    </span>
+                    <span className="font-mono font-bold text-white">{u.code}</span>
+                    <span className="font-medium text-white/90">{u.name}</span>
+                  </div>
+                  <p className="text-white/65">
+                    {u.affectation} · {u.condition_state} · {u.built_year}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 font-mono">
+                  <div className="text-end">
+                    <p className="font-semibold text-white">{fmtNum(u.surface_m2)} m²</p>
+                    <p className="text-[11px] text-white/60">{fmtDzd(u.estimated_value_dzd)}</p>
+                  </div>
+
+                  {u.plan_filename && (
+                    <span className="rounded-lg border border-emerald-300/35 bg-emerald-500/20 px-2.5 py-1 text-[11px] text-emerald-100 font-sans">
+                      {u.plan_filename}
+                    </span>
+                  )}
+
+                  {u.unit_type === "batiment" && (
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/20 bg-white/[0.08] px-3 py-1.5 text-[11px] font-sans font-medium text-white hover:bg-white/15">
+                      <Upload className="size-3.5" />
+                      <span>{t.uploadPlan}</span>
+                      <input
+                        type="file"
+                        accept=".pdf,.dwg"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) uploadPlanMut.mutate({ code: u.code, file: f });
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(`${t.confirmDelete} unit ${u.code}?`)) {
+                        deleteUnitMut.mutate(u.code);
+                      }
+                    }}
+                    className="rounded-lg p-1.5 text-rose-300 hover:bg-rose-500/20"
+                    title={t.delete}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ================= TAB 3: ACCOUNTS & USER DIRECTORY ================= */}
+      {tab === "users" && (
+        <div className="space-y-4 animate-tab-enter text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 rounded-xl border border-white/20 bg-black/25 px-3 py-1.5 w-full sm:w-72">
+              <Search className="size-3.5 text-white/50" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search name, email, or role..."
+                className="w-full bg-transparent text-xs text-white placeholder:text-white/40 outline-none"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (userEditorOpen) {
+                  setUserEditorOpen(false);
+                  setEditingUserId(null);
+                } else {
+                  openNewUserForm();
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 font-semibold text-[#0B141A] hover:bg-slate-200"
+            >
+              {userEditorOpen ? <X className="size-4" /> : <UserPlus className="size-4" />}
+              <span>{userEditorOpen ? t.closeForm : t.addUser}</span>
+            </button>
+          </div>
+
+          {/* Smooth INLINE User Account Editor Card */}
+          {userEditorOpen && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveUserMut.mutate();
+              }}
+              className="animate-auth-enter rounded-2xl border border-white/30 bg-white/[0.16] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.4),0_20px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl space-y-3.5"
+            >
+              <div className="flex items-center justify-between border-b border-white/15 pb-2.5">
+                <h3 className="text-sm font-semibold text-white">
+                  {editingUserId ? `${t.editUser}: ${uLogin}` : t.addUser}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserEditorOpen(false);
+                    setEditingUserId(null);
+                  }}
+                  className="rounded-lg p-1 text-white/70 hover:bg-white/10 hover:text-white"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-white/75">Institutional Email</label>
+                <input
+                  required
+                  type="email"
+                  disabled={!!editingUserId}
+                  value={uLogin}
+                  onChange={(e) => setULogin(e.target.value)}
+                  placeholder="name@univ-annaba.dz"
+                  className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono text-white outline-none disabled:opacity-50"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-white/75">Full Name</label>
+                <input
+                  required
+                  value={uFullName}
+                  onChange={(e) => setUFullName(e.target.value)}
+                  placeholder="Dr. K. Amrani"
+                  className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-white outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-white/75">Role</label>
+                  <GlassSelect value={uRole} onChange={setURole} options={ROLES} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-white/75">Department</label>
+                  <input
+                    value={uUserDept}
+                    onChange={(e) => setUUserDept(e.target.value)}
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-white outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-white/75">
+                  {editingUserId ? "Reset Password (leave empty to keep current)" : "Initial Password"}
+                </label>
+                <input
+                  type="password"
+                  value={uPassword}
+                  onChange={(e) => setUPassword(e.target.value)}
+                  placeholder="••••••••••••"
+                  className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-white outline-none"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 cursor-pointer pt-1 text-white/85">
+                <input
+                  type="checkbox"
+                  checked={uTotp}
+                  onChange={(e) => setUTotp(e.target.checked)}
+                />
+                <span>Enforce Two-Factor Authentication (2FA)</span>
+              </label>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserEditorOpen(false);
+                    setEditingUserId(null);
+                  }}
+                  className="rounded-xl border border-white/20 px-4 py-2 text-white/80"
+                >
+                  {t.closeForm}
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveUserMut.isPending}
+                  className="rounded-xl bg-white px-5 py-2 font-semibold text-[#0B141A] hover:bg-slate-200"
+                >
+                  {saveUserMut.isPending ? "Saving..." : editingUserId ? "Update Account" : t.addUser}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="rounded-2xl border border-white/20 bg-white/[0.11] shadow-[inset_0_1px_1px_rgba(255,255,255,0.28)] backdrop-blur-2xl divide-y divide-white/10 overflow-hidden">
+            {filteredUsers.map((u: any) => (
+              <div key={u.id} className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-white/[0.04]">
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-white/15 px-2 py-0.5 font-mono text-[11px] font-bold text-teal-200">
+                      {u.role}
+                    </span>
+                    <span className="font-semibold text-white">{u.name}</span>
+                    {u.totp_enabled && (
+                      <span className="rounded bg-amber-400/20 border border-amber-300/30 px-2 py-0.2 font-mono text-[10px] text-amber-200">
+                        2FA Active
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-mono text-white/70">{u.login}</p>
+                  <p className="text-white/55">{u.department}</p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openEditUserForm(u)}
+                    className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white"
+                    title={t.edit}
+                  >
+                    <Edit2 className="size-3.5" />
+                  </button>
+                  {u.login !== user?.login && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`${t.confirmDelete} account ${u.login}?`)) {
+                          deleteUserMut.mutate(u.id);
+                        }
+                      }}
+                      className="rounded-lg p-1.5 text-rose-300 hover:bg-rose-500/20"
+                      title={t.delete}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ================= TAB 4: REPORTS & ANALYTICS ================= */}
+      {tab === "reports" && (
+        <div className="space-y-5 animate-tab-enter text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-3">
+              <div className="rounded-xl border border-white/20 bg-white/[0.10] px-4 py-2 backdrop-blur-xl">
+                <span className="text-white/65 me-2">Avg Occupancy:</span>
+                <strong className="font-mono text-teal-200">{occRep?.average_occupancy_pct ?? "—"}%</strong>
+              </div>
+              <div className="rounded-xl border border-white/20 bg-white/[0.10] px-4 py-2 backdrop-blur-xl">
+                <span className="text-white/65 me-2">Underutilized (&lt;15%):</span>
+                <strong className="font-mono text-amber-200">{occRep?.underutilized_count ?? 0}</strong>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => window.open("/api/v1/patrimoine/annual-report.pdf", "_blank")}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 font-semibold text-[#0B141A] hover:bg-slate-200"
+              >
+                <Download className="size-3.5" /> {t.annualPdf}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.open("/api/v1/reports/occupancy.pdf", "_blank")}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/[0.10] px-3.5 py-2 font-medium text-white hover:bg-white/15"
+              >
+                <FileText className="size-3.5" /> {t.occPdf}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.open("/api/v1/reports/occupancy.csv", "_blank")}
+                className="rounded-xl border border-white/20 bg-white/[0.10] px-3.5 py-2 font-mono text-white hover:bg-white/15"
+              >
+                {t.occCsv}
+              </button>
+            </div>
+          </div>
+
+          {occRep && (
+            <div className="rounded-2xl border border-white/20 bg-white/[0.11] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.28)] backdrop-blur-2xl space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/12 pb-3">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="size-4 text-teal-200" />
+                  <h2 className="text-sm font-semibold text-white">{t.peakTitle}</h2>
+                </div>
+                {hoveredPeak && (
+                  <span className="rounded-full border border-white/25 bg-black/40 px-3 py-0.5 font-mono text-[11px] text-teal-200">
+                    {hoveredPeak.hour} · <strong>{hoveredPeak.sessions}</strong> sessions
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-end gap-2.5 h-40 pt-4">
+                {occRep.peak_hours.map((p: any) => {
+                  const maxS = Math.max(1, ...occRep.peak_hours.map((x: any) => x.sessions));
+                  const hPct = Math.round((p.sessions / maxS) * 100);
+                  const isHov = hoveredPeak?.hour === p.hour;
+                  return (
+                    <div
+                      key={p.hour}
+                      onMouseEnter={() => setHoveredPeak(p)}
+                      onMouseLeave={() => setHoveredPeak(null)}
+                      className="flex flex-1 h-full flex-col items-center justify-end gap-1.5 cursor-pointer group"
+                    >
+                      <span className={`font-mono text-[10px] transition-colors ${isHov ? "text-white font-bold" : "text-white/75"}`}>
+                        {p.sessions}
+                      </span>
+                      <div
+                        className={`w-full rounded-t-lg bg-gradient-to-t from-teal-400/80 to-sky-300/90 transition-all duration-200 ${
+                          isHov ? "brightness-125 scale-x-105 shadow-[0_0_16px_rgba(45,212,191,0.5)]" : "opacity-85 group-hover:opacity-100"
+                        }`}
+                        style={{ height: `${Math.max(8, hPct)}%` }}
+                      />
+                      <span className={`font-mono text-[10px] ${isHov ? "text-teal-200 font-bold" : "text-white/70"}`}>
+                        {p.hour.slice(0, 2)}h
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {annualRep?.priority_works?.length > 0 && (
+            <div className="rounded-2xl border border-white/20 bg-white/[0.11] p-5 backdrop-blur-2xl space-y-3">
+              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                <Building2 className="size-4 text-amber-200" /> Priority Maintenance Budget Estimate
+              </h2>
+              <div className="divide-y divide-white/10">
+                {annualRep.priority_works.map((pw: any) => (
+                  <div key={pw.ticket} className="flex flex-wrap justify-between py-2.5">
+                    <span className="text-white/90">
+                      <strong className="font-mono text-teal-200 me-2">{pw.room_code}</strong>
+                      {pw.description}
+                    </span>
+                    <span className="font-mono font-bold text-white">{fmtDzd(pw.estimated_dzd)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================= TAB 5: RULES & AUDIT TRAIL ================= */}
+      {tab === "rules" && (
+        <div className="space-y-5 animate-tab-enter text-xs">
+          <div className="rounded-2xl border border-white/20 bg-white/[0.11] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.28)] backdrop-blur-2xl space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/12 pb-3">
+              <div className="flex items-center gap-2">
+                <Sliders className="size-4 text-teal-200" />
+                <h2 className="text-sm font-semibold text-white">{t.priorityTitle}</h2>
+              </div>
+              {!isRectorat && (
+                <span className="rounded-full border border-amber-300/35 bg-amber-500/20 px-3 py-0.5 text-[11px] text-amber-100">
+                  {t.readOnlyN3}
+                </span>
+              )}
+            </div>
+
+            <div className="divide-y divide-white/10">
+              {rules.map((rule: PriorityRule) => (
+                <div key={rule.usage_type} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-semibold text-white">{rule.label}</p>
+                    <p className="font-mono text-[11px] text-white/55">{rule.usage_type}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-5">
+                    <select
+                      disabled={!isRectorat}
+                      value={rule.rank}
+                      onChange={(e) =>
+                        updateRuleMut.mutate({
+                          type: rule.usage_type,
+                          rank: Number(e.target.value),
+                          auto_confirm: rule.auto_confirm,
+                        })
+                      }
+                      className="rounded-xl border border-white/20 bg-[#12212B] px-3 py-1.5 font-mono font-bold text-white disabled:opacity-50"
+                    >
+                      {[1, 2, 3, 4, 5].map((rk) => (
+                        <option key={rk} value={rk}>
+                          Rank {rk}
+                        </option>
+                      ))}
+                    </select>
+
+                    <label className="flex cursor-pointer items-center gap-2 text-white/85">
+                      <input
+                        type="checkbox"
+                        disabled={!isRectorat}
+                        checked={rule.auto_confirm}
+                        onChange={(e) =>
+                          updateRuleMut.mutate({
+                            type: rule.usage_type,
+                            rank: rule.rank,
+                            auto_confirm: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>Auto-confirm</span>
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/20 bg-white/[0.11] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.28)] backdrop-blur-2xl space-y-3">
+            <div className="flex items-center gap-2 border-b border-white/12 pb-3">
+              <Shield className="size-4 text-emerald-300" />
+              <h2 className="text-sm font-semibold text-white">{t.auditTitle}</h2>
+            </div>
+
+            <div className="max-h-72 overflow-y-auto divide-y divide-white/10 font-mono text-[11px]">
+              {auditLogs.map((entry) => (
+                <div key={entry.id} className="flex flex-wrap items-center gap-2.5 py-2">
+                  <span className="text-white/55">{fmtDateTime(entry.created_at)}</span>
+                  <span className="rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-teal-200">
+                    {entry.actor_role}
+                  </span>
+                  <span className="text-white/85">{entry.actor}</span>
+                  <span className="font-bold text-sky-300">{entry.action}</span>
+                  <span className="text-white/60 truncate">{entry.detail}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= TAB 6: BACKUP & API TEST LAB ================= */}
+      {tab === "backup" && (
+        <div className="space-y-5 animate-tab-enter text-xs">
+          <div className="rounded-2xl border border-white/25 bg-white/[0.14] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.38)] backdrop-blur-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/[0.08] text-teal-200">
+                <Database className="size-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-white">{t.backupTitle}</h2>
+                <p className="text-white/70 max-w-2xl">{t.backupSub}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={downloadBackup}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 font-semibold text-[#0B141A] hover:bg-slate-200"
+              >
+                <Download className="size-4" />
+                <span>{t.downloadBackup}</span>
+              </button>
+
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/25 bg-white/[0.08] px-4 py-2 font-semibold text-white hover:bg-white/15">
+                <Upload className="size-4" />
+                <span>{restoreBackupMut.isPending ? t.restoring : t.uploadRestore}</span>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleRestoreFile}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="grid gap-5 md:grid-cols-2">
+            {/* External Timetable API Test */}
+            <div className="rounded-2xl border border-white/20 bg-white/[0.11] p-5 backdrop-blur-2xl space-y-4">
+              <div className="flex items-center gap-2 border-b border-white/12 pb-3">
+                <Activity className="size-4 text-teal-200" />
+                <h2 className="text-sm font-semibold text-white">{t.apiClient}</h2>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  value={availRoom}
+                  onChange={(e) => setAvailRoom(e.target.value.toUpperCase())}
+                  className="rounded-xl border border-white/20 bg-white/[0.10] px-3 py-2 font-mono text-white outline-none"
+                />
+                <input
+                  type="date"
+                  dir="ltr"
+                  value={availDate}
+                  onChange={(e) => setAvailDate(e.target.value)}
+                  className="rounded-xl border border-white/20 bg-white/[0.10] px-2.5 py-2 font-mono text-white outline-none"
+                />
+                <input
+                  type="time"
+                  dir="ltr"
+                  value={availTime}
+                  onChange={(e) => setAvailTime(e.target.value)}
+                  className="rounded-xl border border-white/20 bg-white/[0.10] px-2.5 py-2 font-mono text-white outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => availMut.mutate()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 font-semibold text-[#0B141A]"
+                >
+                  <Send className="size-3.5" /> {t.checkAvail}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => bookViaR2Mut.mutate()}
+                  className="rounded-xl border border-white/20 bg-white/[0.08] px-3.5 py-2 font-medium text-white hover:bg-white/15"
+                >
+                  {t.bookR2}
+                </button>
+              </div>
+
+              {availResult && (
+                <div className="rounded-xl border border-white/15 bg-black/25 p-3 font-mono space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-white/60">State:</span>
+                    <span className={availResult.state === "libre" ? "font-bold text-emerald-300" : "font-bold text-amber-300"}>
+                      {availResult.state.toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-white/80">
+                    <span>Window:</span>
+                    <span>
+                      {availResult.slot_start?.slice(11, 16)} &rarr; {availResult.slot_end?.slice(11, 16)}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Budget Validation Mock */}
+            <div className="rounded-2xl border border-white/20 bg-white/[0.11] p-5 backdrop-blur-2xl space-y-4">
+              <div className="flex items-center gap-2 border-b border-white/12 pb-3">
+                <Layers className="size-4 text-emerald-300" />
+                <h2 className="text-sm font-semibold text-white">{t.budgetMock}</h2>
+              </div>
+
+              <input
+                type="number"
+                step={25000}
+                value={mockQuote}
+                onChange={(e) => setMockQuote(Number(e.target.value))}
+                className="w-full rounded-xl border border-white/20 bg-white/[0.10] px-3 py-2 font-mono text-white outline-none"
+              />
+
+              <button
+                type="button"
+                onClick={() => r7Mut.mutate()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/[0.08] px-3.5 py-2 font-semibold text-white hover:bg-white/15"
+              >
+                <RefreshCw className="size-3.5" /> {t.runBudget}
+              </button>
+
+              {r7Result && (
+                <div className="rounded-xl border border-white/15 bg-black/25 p-3 font-mono space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-white/60">Decision:</span>
+                    <span className={r7Result.decision === "accord" ? "font-bold text-emerald-300" : "font-bold text-rose-300"}>
+                      {r7Result.decision.toUpperCase()}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-white/75">{r7Result.motif}</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

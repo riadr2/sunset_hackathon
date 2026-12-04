@@ -20,9 +20,12 @@ from app.models import (
     BuildingUnit,
     DemoUser,
     ExamProposal,
+    FacilityAsset,
     AfterHoursPass,
     GearCustody,
+    BenchBooking,
     GuardSweepLog,
+    LabBench,
     LostItem,
     MaintenanceTicket,
     Notification,
@@ -84,9 +87,12 @@ def seed_all(db: Session) -> dict:
         BuildingUnit,
         DemoUser,
     ExamProposal,
+    FacilityAsset,
     AfterHoursPass,
     GearCustody,
+    BenchBooking,
     GuardSweepLog,
+    LabBench,
     LostItem,
     ):
         db.execute(model.__table__.delete())
@@ -564,6 +570,73 @@ def seed_all(db: Session) -> dict:
                 swept_by="Mme L. Benali (Personnel ATS)",
                 swept_at=t_now - timedelta(hours=4),
             ),
+        ]
+    )
+    db.flush()
+
+    # 5e. Seed Research & Lab Benches across all 8 verified UBMA Sidi Amar Labs
+    existing_room_codes = set(db.scalars(select(Room.code)))
+    def _pick_lab_room(preferred: str, fallback: str = "LAB-01") -> str:
+        if preferred in existing_room_codes:
+            return preferred
+        if fallback in existing_room_codes:
+            return fallback
+        return next((c for c in sorted(existing_room_codes) if "LAB" in c), sorted(existing_room_codes)[0])
+
+    benches_seed = [
+        LabBench(lab_code="LRI", lab_name="Laboratoire de recherche en informatique", room_code=_pick_lab_room("LABO-LRI", "INFO-01"), bench_name="GPU Cluster Node #1", equipment_spec="Dual A100 · CUDA 12 · Linux", requires_safety_cert=False, cooldown_min=15, status="ready", last_calibrated_at=t_now - timedelta(days=4)),
+        LabBench(lab_code="LRI", lab_name="Laboratoire de recherche en informatique", room_code=_pick_lab_room("LABO-LRI", "INFO-01"), bench_name="GPU Cluster Node #2", equipment_spec="RTX 4090 Dual · Vision Stack", requires_safety_cert=False, cooldown_min=15, status="ready", last_calibrated_at=t_now - timedelta(days=4)),
+        LabBench(lab_code="LABGED", lab_name="Laboratoire traitement du document", room_code=_pick_lab_room("LABO-LABGED", "INFO-02"), bench_name="OCR & Scanner Workstation", equipment_spec="High-DPI Archival Scanner + GPU", requires_safety_cert=False, cooldown_min=15, status="ready", last_calibrated_at=t_now - timedelta(days=7)),
+        LabBench(lab_code="LASE", lab_name="Laboratoire des systèmes embarqués", room_code=_pick_lab_room("LABO-LASE", "ELN-01"), bench_name="FPGA & RTOS Testbed #1", equipment_spec="Xilinx Zynq + Logic Analyzer", requires_safety_cert=True, cooldown_min=30, status="ready", last_calibrated_at=t_now - timedelta(days=2)),
+        LabBench(lab_code="LISCO", lab_name="Laboratoire ingénierie systèmes complexes", room_code=_pick_lab_room("LABO-LISCO", "INFO-03"), bench_name="Control Simulation Rig", equipment_spec="dSPACE Real-Time Target", requires_safety_cert=False, cooldown_min=30, status="ready", last_calibrated_at=t_now - timedelta(days=10)),
+        LabBench(lab_code="LRS", lab_name="Laboratoire réseaux et systèmes", room_code=_pick_lab_room("LABO-LRS", "INFO-02"), bench_name="SDN & 5G Rack Bench", equipment_spec="Cisco Core + USRP SDR Node", requires_safety_cert=False, cooldown_min=30, status="ready", last_calibrated_at=t_now - timedelta(days=5)),
+        LabBench(lab_code="LR3MI", lab_name="Laboratoire Mécanique des Matériaux", room_code=_pick_lab_room("LAB-04", "G-04"), bench_name="Universal Tensile Tester 100kN", equipment_spec="Hydraulic Load Cell + Strain Gauge", requires_safety_cert=True, cooldown_min=60, status="ready", last_calibrated_at=t_now - timedelta(days=30)),
+        LabBench(lab_code="EcoSTAq", lab_name="Laboratoire Écologie Terrestre & Aquatique", room_code=_pick_lab_room("LABO-HISTO", "LAB-02"), bench_name="UV-Vis Spectrophotometer", equipment_spec="190–1100 nm Water Sample Analyzer", requires_safety_cert=True, cooldown_min=45, status="ready", last_calibrated_at=t_now - timedelta(days=3)),
+        LabBench(lab_code="LASA", lab_name="Laboratoire Automatique et Signaux Annaba", room_code=_pick_lab_room("LABO-API", "LAB-03"), bench_name="High-Freq Signal Bench #1", equipment_spec="Agilent 500MHz Scope + Function Gen", requires_safety_cert=True, cooldown_min=30, status="ready", last_calibrated_at=t_now - timedelta(days=6)),
+    ]
+    db.add_all(benches_seed)
+    db.flush()
+
+    db.add(
+        BenchBooking(
+            bench_id=benches_seed[0].id,
+            researcher_login="labo@univ-annaba.dz",
+            researcher_name="Dr. K. Amrani (Dir. Labo IA)",
+            purpose="Training document segmentation model",
+            starts_at=t_now - timedelta(minutes=30),
+            ends_at=t_now + timedelta(minutes=90),
+            safety_attested=True,
+            status="active",
+        )
+    )
+    db.flush()
+
+    # 5f. Seed Specialized Facility Patrimony (Restaurant, Library, Sports)
+    db.add_all(
+        [
+            # Restaurant Universitaire Sidi Amar
+            FacilityAsset(facility_kind="restaurant", zone_name="Main Student Dining Hall", asset_name="6-Seat Stainless Dining Tables & Benches", category="Furniture", quantity=110, condition="good", estimated_value_dzd=4950000),
+            FacilityAsset(facility_kind="restaurant", zone_name="Hot Kitchen & Prep Line", asset_name="Industrial 6-Burner Gas Cooking Ranges", category="Equipment", quantity=6, condition="good", estimated_value_dzd=3600000),
+            FacilityAsset(facility_kind="restaurant", zone_name="Hot Kitchen & Prep Line", asset_name="Double-Deck Steam Convection Ovens", category="Equipment", quantity=4, condition="fair", estimated_value_dzd=4200000),
+            FacilityAsset(facility_kind="restaurant", zone_name="Cold Storage & Dry Pantry", asset_name="Walk-In Cold Chambers (-18°C / +4°C)", category="Infrastructure", quantity=3, condition="good", estimated_value_dzd=7800000),
+            FacilityAsset(facility_kind="restaurant", zone_name="Dishwashing & Hygiene Block", asset_name="Tunnel Conveyor Dishwashing Line", category="Equipment", quantity=2, condition="faulty", estimated_value_dzd=2900000, notes="Heating element under inspection"),
+            FacilityAsset(facility_kind="restaurant", zone_name="Main Student Dining Hall", asset_name="Gas Solenoid Cutoffs & CO₂ Suppression", category="Safety", quantity=8, condition="good", estimated_value_dzd=1150000),
+
+            # Central Library (19 Mai)
+            FacilityAsset(facility_kind="library", zone_name="Grand Reading Hall", asset_name="Solid Oak 6-Person Study Tables", category="Furniture", quantity=55, condition="good", estimated_value_dzd=3850000),
+            FacilityAsset(facility_kind="library", zone_name="Book Stacks & Archives Vault", asset_name="Double-Sided Steel Archival Shelving Bays", category="Furniture", quantity=180, condition="good", estimated_value_dzd=8100000),
+            FacilityAsset(facility_kind="library", zone_name="Grand Reading Hall", asset_name="RFID Anti-Theft Exit Security Gates", category="Safety", quantity=2, condition="good", estimated_value_dzd=1950000),
+            FacilityAsset(facility_kind="library", zone_name="Book Stacks & Archives Vault", asset_name="Industrial Archive Dehumidifiers", category="Infrastructure", quantity=4, condition="fair", estimated_value_dzd=1400000),
+            FacilityAsset(facility_kind="library", zone_name="Digital Catalog & Visio Room", asset_name="OPAC Catalog Terminals & A3 Book Scanners", category="Equipment", quantity=18, condition="good", estimated_value_dzd=3200000),
+            FacilityAsset(facility_kind="library", zone_name="Postgraduate & Thesis Hall", asset_name="Acoustic Ceiling Baffles & LED Panels", category="Infrastructure", quantity=48, condition="good", estimated_value_dzd=1650000),
+
+            # Sports Complex & Ball Courts
+            FacilityAsset(facility_kind="sports", zone_name="Omnisports Main Arena", asset_name="Shock-Absorbent Hardwood Parquet Floor (1,850 m²)", category="Infrastructure", quantity=1, condition="fair", estimated_value_dzd=14500000, notes="Resealing scheduled for south baseline"),
+            FacilityAsset(facility_kind="sports", zone_name="Omnisports Main Arena", asset_name="Hydraulic Tempered-Glass Basketball Hoops", category="Equipment", quantity=2, condition="good", estimated_value_dzd=2400000),
+            FacilityAsset(facility_kind="sports", zone_name="Omnisports Main Arena", asset_name="Electronic LED Scoreboard & 24s Shot Clocks", category="Equipment", quantity=1, condition="good", estimated_value_dzd=1850000),
+            FacilityAsset(facility_kind="sports", zone_name="Outdoor Turf Pitch", asset_name="20m LED Stadium Floodlight Masts", category="Infrastructure", quantity=6, condition="good", estimated_value_dzd=5400000),
+            FacilityAsset(facility_kind="sports", zone_name="Omnisports Main Arena", asset_name="Telescopic Spectator Bleachers (800 seats)", category="Furniture", quantity=4, condition="good", estimated_value_dzd=6200000),
+            FacilityAsset(facility_kind="sports", zone_name="Athletes' Lockers & Showers", asset_name="Solar Hot-Water Boilers & Locker Banks", category="Infrastructure", quantity=3, condition="faulty", estimated_value_dzd=2100000, notes="Circulation pump valve pending replacement"),
         ]
     )
     db.flush()

@@ -9,10 +9,14 @@ import {
   Flame,
   GraduationCap,
   KeyRound,
+  LayoutDashboard,
   LogOut,
   PackageSearch,
   ShieldAlert,
+  Library,
   Sparkles,
+  Trophy,
+  UtensilsCrossed,
   Wrench,
   X,
 } from "lucide-react";
@@ -65,8 +69,17 @@ export function Sidebar() {
       ],
     },
     {
+      label: tr(lang, "secFacilities"),
+      items: [
+        { to: "/facility/restaurant", label: tr(lang, "navRestaurant"), icon: UtensilsCrossed, roles: ALL_ROLES },
+        { to: "/facility/library", label: tr(lang, "navLibrary"), icon: Library, roles: ALL_ROLES },
+        { to: "/facility/sports", label: tr(lang, "navSports"), icon: Trophy, roles: ALL_ROLES },
+      ],
+    },
+    {
       label: tr(lang, "secAdmin"),
       items: [
+        { to: "/dashboard", label: tr(lang, "navAdminDash"), icon: LayoutDashboard, roles: MANAGER_ROLES },
         { to: "/vault", label: tr(lang, "navVault"), icon: Building2, roles: MANAGER_ROLES },
       ],
     },

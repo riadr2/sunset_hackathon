@@ -8,7 +8,6 @@ import { QueryProvider } from "./providers/QueryProvider";
 import { SSEProvider } from "./providers/SSEProvider";
 import LoginPage from "@/features/auth/LoginPage";
 import { MANAGER_ROLES, type RoleCode } from "@/shared/types/api";
-import { WorkspaceStub } from "@/shared/ui/WorkspaceStub";
 
 const AskCampusPage = lazy(() => import("@/features/ask/AskCampusPage"));
 const BookingStudioPage = lazy(() => import("@/features/studio/BookingStudioPage"));
@@ -18,6 +17,12 @@ const LostFoundPage = lazy(() => import("@/features/lostfound/LostFoundPage"));
 const ExamPlannerPage = lazy(() => import("@/features/exams/ExamPlannerPage"));
 const KeysGearPage = lazy(() => import("@/features/keys/KeysGearPage"));
 const GuardSweepPage = lazy(() => import("@/features/guard/GuardSweepPage"));
+const EmergencyPage = lazy(() => import("@/features/emergency/EmergencyPage"));
+const LabBenchesPage = lazy(() => import("@/features/labs/LabBenchesPage"));
+const EnergyPage = lazy(() => import("@/features/energy/EnergyPage"));
+const AdminDashboardPage = lazy(() => import("@/features/dashboard/AdminDashboardPage"));
+const CampusVaultPage = lazy(() => import("@/features/vault/CampusVaultPage"));
+const FacilityPatrimonyPage = lazy(() => import("@/features/facilities/FacilityPatrimonyPage"));
 const QrApprovePage = lazy(() => import("@/features/auth/QrApprovePage"));
 const DoorPage = lazy(() => import("@/features/door/DoorPage"));
 const VerifyQrPage = lazy(() => import("@/features/door/VerifyQrPage"));
@@ -99,12 +104,12 @@ export const router = createBrowserRouter([
               </ProtectedRoute>
             ),
           },
-          { path: "/emergency", element: <WorkspaceStub titleKey="navEmergency" descKey="descEmergency" /> },
+          { path: "/emergency", element: <Suspense fallback={Fallback}><EmergencyPage /></Suspense> },
           {
             path: "/lab-benches",
             element: (
               <ProtectedRoute allowedRoles={KEYS_ROLES}>
-                <WorkspaceStub titleKey="navBenches" descKey="descBenches" />
+                <Suspense fallback={Fallback}><LabBenchesPage /></Suspense>
               </ProtectedRoute>
             ),
           },
@@ -112,15 +117,26 @@ export const router = createBrowserRouter([
             path: "/energy",
             element: (
               <ProtectedRoute allowedRoles={MANAGER_ROLES}>
-                <WorkspaceStub titleKey="navEnergy" descKey="descEnergy" />
+                <Suspense fallback={Fallback}><EnergyPage /></Suspense>
               </ProtectedRoute>
             ),
           },
           {
+            path: "/dashboard",
+            element: (
+              <ProtectedRoute allowedRoles={MANAGER_ROLES}>
+                <Suspense fallback={Fallback}><AdminDashboardPage /></Suspense>
+              </ProtectedRoute>
+            ),
+          },
+          { path: "/facility/restaurant", element: <Suspense fallback={Fallback}><FacilityPatrimonyPage kind="restaurant" /></Suspense> },
+          { path: "/facility/library", element: <Suspense fallback={Fallback}><FacilityPatrimonyPage kind="library" /></Suspense> },
+          { path: "/facility/sports", element: <Suspense fallback={Fallback}><FacilityPatrimonyPage kind="sports" /></Suspense> },
+          {
             path: "/vault",
             element: (
               <ProtectedRoute allowedRoles={MANAGER_ROLES}>
-                <WorkspaceStub titleKey="navVault" descKey="descVault" />
+                <Suspense fallback={Fallback}><CampusVaultPage /></Suspense>
               </ProtectedRoute>
             ),
           },

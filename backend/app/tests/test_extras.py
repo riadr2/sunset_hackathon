@@ -52,3 +52,13 @@ def test_n3_settings_priority_rules(client):
     )
     assert r2.status_code == 200
     assert r2.json()["auto_confirm"] is False
+
+
+def test_admin_dashboard_overview(client):
+    assert client.get("/api/v1/dashboard/overview", headers={"X-Role": "A1"}).status_code == 403
+    r = client.get("/api/v1/dashboard/overview", headers={"X-Role": "N3"})
+    assert r.status_code == 200
+    b = r.json()
+    assert b["rooms_total"] >= 200
+    assert len(b["weekly_load"]) == 5
+    assert "tickets" in b and "keys_gear" in b and "lab_benches" in b

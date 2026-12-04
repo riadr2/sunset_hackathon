@@ -13,6 +13,10 @@ from app.api import (
     exams_router,
     keys_gear_router,
     guard_sweep_router,
+    emergency_router,
+    lab_benches_router,
+    energy_router,
+    facilities_router,
     lost_found_router,
     maintenance_router,
     meta_router,
@@ -51,6 +55,10 @@ app.include_router(door_router, prefix=API)
 app.include_router(exams_router, prefix=API)
 app.include_router(keys_gear_router, prefix=API)
 app.include_router(guard_sweep_router, prefix=API)
+app.include_router(emergency_router, prefix=API)
+app.include_router(lab_benches_router, prefix=API)
+app.include_router(energy_router, prefix=API)
+app.include_router(facilities_router, prefix=API)
 app.include_router(lost_found_router, prefix=API)
 app.include_router(meta_router, prefix=API)
 app.include_router(bookings_router, prefix=API)

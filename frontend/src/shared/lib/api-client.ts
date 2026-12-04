@@ -147,6 +147,16 @@ export const api = {
   askCampus: (prompt: string, lang: string, history: { role: string; content: string }[] = [], prev_extracted: Record<string, any> = {}) =>
     postJson<any>("/ai/ask", { prompt, lang, history, prev_extracted }),
 
+  // Campus Vault Extended Controls
+  deleteRoom: (code: string) => delJson<any>(`/rooms/${code}`),
+  updateUnit: (code: string, body: any) => patchJson<any>(`/patrimoine/units/${code}`, body),
+  deleteUnit: (code: string) => delJson<any>(`/patrimoine/units/${code}`),
+  vaultUsers: () => req<any[]>("/vault/users").then((r) => r.data),
+  createVaultUser: (body: any) => postJson<any>("/vault/users", body),
+  updateVaultUser: (id: number, body: any) => patchJson<any>(`/vault/users/${id}`, body),
+  deleteVaultUser: (id: number) => delJson<any>(`/vault/users/${id}`),
+  vaultBackup: () => req<any>("/vault/export-json").then((r) => r.data),
+  vaultRestore: (jsonPayload: any) => postJson<any>("/vault/import-json", jsonPayload),
   // M1 Rooms & Door
   search: (params: Record<string, any>, signal?: AbortSignal) =>
     req<SearchResult>("/rooms/search", { signal }, params),
@@ -184,6 +194,7 @@ export const api = {
 
   // M7 & M8
   patrimoineUnits: () => req<BuildingUnit[]>("/patrimoine/units").then((r) => r.data),
+  createUnit: (body: any) => postJson<BuildingUnit>("/patrimoine/units", body),
   uploadPlan: async (code: string, file: File) => {
     const { token } = useSession.getState();
     const form = new FormData();

@@ -1,15 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 
 export function CampusBackdrop() {
   const { pathname } = useLocation();
   const isAuth = pathname === "/login" || pathname.startsWith("/auth/qr");
-  const [wsErr, setWsErr] = useState(false);
 
   useEffect(() => {
-    document.documentElement.style.backgroundColor = isAuth ? "#052933" : "#0F171E";
+    document.documentElement.style.backgroundColor = isAuth ? "#052933" : "#060B13";
   }, [isAuth]);
-
 
   return (
     <div
@@ -66,26 +64,48 @@ export function CampusBackdrop() {
         </svg>
       </div>
 
-      {/* Layer B: Inside Workspace — Apple-style Ambient Vivid Color Field from UBMA Photo */}
+      {/* Layer B: After-Login Sunset Red-Shifted Geometric Gradient (Pure — No Image) */}
       <div
         className={`absolute inset-0 transition-opacity duration-700 ease-out ${
           isAuth ? "opacity-0" : "opacity-100"
         }`}
       >
-        <img
-          src={wsErr ? "/ubma/campus.jpg" : "/ubma/workspace-bg.jpg"}
-          onError={() => setWsErr(true)}
-          alt=""
-          aria-hidden
-          className="h-full w-full object-cover object-center opacity-100 blur-[4px] brightness-95 saturate-110 scale-105"
-        />
         <div
           className="absolute inset-0"
           style={{
             background:
-              "linear-gradient(180deg, rgba(10,14,20,0.30) 0%, rgba(10,14,20,0.46) 100%)",
+              "radial-gradient(circle at 82% 16%, rgba(56,189,248,0.22) 0%, transparent 50%), radial-gradient(circle at 16% 84%, rgba(20,184,166,0.14) 0%, transparent 48%), linear-gradient(125deg, #060B13 0%, #0E2238 52%, #08121E 100%)",
           }}
         />
+        <svg
+          className="absolute inset-0 h-full w-full opacity-[0.14]"
+          viewBox="0 0 1440 900"
+          preserveAspectRatio="xMidYMid slice"
+          aria-hidden
+        >
+          <g stroke="#7DD3FC" strokeWidth="0.85" fill="none">
+            <path d="M-40 160 L220 90 L460 220 L740 120 L1020 260 L1480 140" />
+            <path d="M-20 420 L190 310 L420 470 L680 340 L980 510 L1490 390" />
+            <path d="M40 720 L310 590 L560 760 L860 610 L1180 740 L1460 640" />
+            <path d="M220 90 L190 310 L310 590" />
+            <path d="M460 220 L420 470 L560 760" />
+            <path d="M740 120 L680 340 L860 610" />
+            <path d="M1020 260 L980 510 L1180 740" />
+          </g>
+          <g fill="#BAE6FD">
+            <circle cx="220" cy="90" r="2.6" />
+            <circle cx="460" cy="220" r="2.6" />
+            <circle cx="740" cy="120" r="2.6" />
+            <circle cx="1020" cy="260" r="2.6" />
+            <circle cx="190" cy="310" r="2.6" />
+            <circle cx="420" cy="470" r="2.6" />
+            <circle cx="680" cy="340" r="2.6" />
+            <circle cx="980" cy="510" r="2.6" />
+            <circle cx="310" cy="590" r="2.6" />
+            <circle cx="560" cy="760" r="2.6" />
+            <circle cx="860" cy="610" r="2.6" />
+          </g>
+        </svg>
       </div>
     </div>
   );
