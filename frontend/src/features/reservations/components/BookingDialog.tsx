@@ -29,11 +29,13 @@ export function BookingDialog({
   room,
   initialDate,
   initialTime,
+  initialDuration,
   onClose,
 }: {
   room: RankedRoom;
   initialDate?: string;
   initialTime?: string;
+  initialDuration?: number;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -57,7 +59,7 @@ export function BookingDialog({
     return d.toISOString().slice(0, 10);
   });
   const [timeFrom, setTimeFrom] = useState(initialTime || "10:00");
-  const [durationMin, setDurationMin] = useState(90);
+  const [durationMin, setDurationMin] = useState(initialDuration || 90);
   const [isSeries, setIsSeries] = useState(false);
   const [weeks, setWeeks] = useState(6);
 

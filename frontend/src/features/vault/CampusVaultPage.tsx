@@ -34,8 +34,9 @@ type VaultTab = "spaces" | "buildings" | "users" | "reports" | "rules" | "backup
 
 const SPACE_OPTIONS = [
   { value: "amphi", label: "Lecture Hall (Amphi)" },
-  { value: "td_tp", label: "TD / TP Room" },
-  { value: "labo", label: "Lab / Computing" },
+  { value: "td", label: "TD Classroom" },
+  { value: "tp", label: "TP Practical Lab" },
+  { value: "labo", label: "Research Lab" },
   { value: "reunion", label: "Meeting Room" },
   { value: "visio", label: "Video Conference" },
   { value: "sport", label: "Sports Hall" },
@@ -162,7 +163,7 @@ export default function CampusVaultPage() {
   const [editingRoomCode, setEditingRoomCode] = useState<string | null>(null);
   const [rCode, setRCode] = useState("");
   const [rName, setRName] = useState("");
-  const [rType, setRType] = useState("td_tp");
+  const [rType, setRType] = useState("td");
   const [rBld, setRBld] = useState("BLOC-A");
   const [rFloor, setRFloor] = useState(0);
   const [rNom, setRNom] = useState(40);
@@ -485,7 +486,7 @@ export default function CampusVaultPage() {
     setEditingRoomCode(null);
     setRCode("");
     setRName("");
-    setRType("td_tp");
+    setRType("td");
     setRBld(buildings[0]?.code || "BLOC-A");
     setRFloor(0);
     setRNom(40);

@@ -144,8 +144,8 @@ export const api = {
 
   // Local Campus AI
   executeAiAction: (action: any) => postJson<any>("/ai/execute-action", { action }),
-  askCampus: (prompt: string, lang: string, history: { role: string; content: string }[] = [], prev_extracted: Record<string, any> = {}) =>
-    postJson<any>("/ai/ask", { prompt, lang, history, prev_extracted }),
+  askCampus: (prompt: string, lang: string, history: { role: string; content: string }[] = [], prev_extracted: Record<string, any> = {}, page_context: string = "/") =>
+    postJson<any>("/ai/ask", { prompt, lang, history, prev_extracted, page_context }),
 
   // Campus Vault Extended Controls
   deleteRoom: (code: string) => delJson<any>(`/rooms/${code}`),

@@ -15,6 +15,7 @@ from app.core.security import Role
 from app.db.session import get_db
 from app.models import ExamProposal, Reservation, Room
 from app.services import booking as B
+from app.services.ai_campus import interpret_exam_notes_via_llm
 from app.services.booking import BookingError, add_audit
 
 router = APIRouter(prefix="/exams", tags=["exams-planner"])
@@ -252,6 +253,52 @@ def _apply_notes_to_cohorts(
             "mods": mods,
             "merged": merged,
         })
+
+    # Also consult active LLM (Default Qwen or Hooked GLM-5.3-Flash) for rich multi-rule natural notes
+    llm_parsed = interpret_exam_notes_via_llm(cohorts, delegate_notes, teacher_notes, week1_start_str)
+    if llm_parsed:
+        for b_date_s in llm_parsed.get("blocked_dates") or []:
+            try:
+                bd = date.fromisoformat(b_date_s)
+                for h1, m1, _, _ in EXAM_TIMES:
+                    iso_s = datetime.combine(bd, time(h1, m1), tzinfo=timezone.utc).isoformat()
+                    for tname in all_teachers:
+                        blocked_teacher_slots.add((tname, iso_s))
+                applied_rules.append(f"Holiday / blocked date: {b_date_s}")
+            except Exception:
+                pass
+        for tb in llm_parsed.get("teacher_blocks") or []:
+            tname = tb.get("teacher", "")
+            d_str = tb.get("date", "")
+            per = tb.get("period", "all")
+            slots = EXAM_TIMES[:2] if per == "morning" else EXAM_TIMES[2:] if per == "afternoon" else EXAM_TIMES
+            if tname and d_str:
+                try:
+                    bd = date.fromisoformat(d_str)
+                    for h1, m1, _, _ in slots:
+                        blocked_teacher_slots.add((tname, datetime.combine(bd, time(h1, m1), tzinfo=timezone.utc).isoformat()))
+                except Exception:
+                    pass
+        for mm in llm_parsed.get("module_modes") or []:
+            mname = (mm.get("module") or "").lower()
+            mode = mm.get("mode")
+            if mode in ("in_person", "online_remote", "online_on_campus"):
+                for sp in specs:
+                    for m in sp["mods"]:
+                        if m["name"].lower() == mname:
+                            m["mode"] = mode
+        for ro in llm_parsed.get("reorders") or []:
+            f_m = (ro.get("first_module") or "").lower()
+            s_m = (ro.get("second_module") or "").lower()
+            for sp in specs:
+                i1 = next((i for i, m in enumerate(sp["mods"]) if f_m and f_m in m["name"].lower()), None)
+                i2 = next((i for i, m in enumerate(sp["mods"]) if s_m and s_m in m["name"].lower()), None)
+                if i1 is not None and i2 is not None and i1 > i2:
+                    sp["mods"][i1], sp["mods"][i2] = sp["mods"][i2], sp["mods"][i1]
+                    for idx, m in enumerate(sp["mods"]):
+                        m["order"] = idx + 1
+        for rs in llm_parsed.get("rules_summary") or []:
+            applied_rules.append(rs)
 
     return specs, blocked_teacher_slots, applied_rules
 

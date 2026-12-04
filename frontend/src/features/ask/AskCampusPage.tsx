@@ -64,8 +64,8 @@ const COPY = {
       },
       {
         title: "Instruct to file a report",
-        example: "Report broken AC in AG-B-13",
-        prompt: "Can we file a report: the AC in AG-B-13 is leaking",
+        example: "Report broken projector in AG-B-13",
+        prompt: "Report a broken projector in AG-B-13",
         icon: Wrench,
       },
       {
@@ -116,8 +116,8 @@ const COPY = {
       },
       {
         title: "الإبلاغ المباشر عن عطل",
-        example: "بلّغ عن عطل مكيف في AG-B-13",
-        prompt: "بلّغ عن عطل: المكيف في قاعة AG-B-13 يسرب ماء",
+        example: "بلّغ عن عطل جهاز العرض في AG-B-13",
+        prompt: "بلّغ عن عطل جهاز العرض في قاعة AG-B-13",
         icon: Wrench,
       },
       {
@@ -146,26 +146,47 @@ export default function AskCampusPage() {
   const [prevExtracted, setPrevExtracted] = useState<Record<string, any>>({});
   const [aiResult, setAiResult] = useState<any>(null);
   const [actionResult, setActionResult] = useState<any>(null);
+  const [isStreaming, setIsStreaming] = useState(false);
 
-  const [bookingCtx, setBookingCtx] = useState<{ room: RankedRoom; date?: string; time?: string } | null>(null);
+  const [bookingCtx, setBookingCtx] = useState<{ room: RankedRoom; date?: string; time?: string; duration?: number } | null>(null);
   const [ticketRoom, setTicketRoom] = useState<{ code: string; name: string } | null>(null);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? t.morning : hour < 18 ? t.afternoon : t.evening;
 
   const askMut = useMutation({
-    mutationFn: ({ q, hist, prev }: { q: string; hist: { role: "user" | "assistant"; content: string }[]; prev: Record<string, any> }) =>
-      api.askCampus(q, lang, hist, prev),
+    mutationFn: async ({ q, hist, prev }: { q: string; hist: { role: "user" | "assistant"; content: string }[]; prev: Record<string, any> }) => {
+      const [res] = await Promise.all([
+        api.askCampus(q, lang, hist, prev),
+        new Promise((r) => window.setTimeout(r, 1050)),
+      ]);
+      return res;
+    },
     onSuccess: (res, vars) => {
       setAiResult(res);
       setActionResult(null);
       setPrevExtracted(res.extracted || {});
-      setThread([
+      setPrompt("");
+
+      const baseThread = [
         ...vars.hist.slice(-6),
         { role: "user" as const, content: vars.q },
-        { role: "assistant" as const, content: res.reply },
-      ]);
-      setPrompt("");
+      ];
+      const fullReply: string = res.reply || "";
+      const words = fullReply.split(" ");
+      setIsStreaming(true);
+      let idx = 0;
+
+      setThread([...baseThread, { role: "assistant" as const, content: "" }]);
+      const timer = window.setInterval(() => {
+        idx += 2;
+        const chunk = words.slice(0, idx).join(" ");
+        setThread([...baseThread, { role: "assistant" as const, content: chunk }]);
+        if (idx >= words.length) {
+          window.clearInterval(timer);
+          setIsStreaming(false);
+        }
+      }, 28);
     },
     onError: (err: any) =>
       toast.error(typeof err?.detail === "string" ? err.detail : err?.detail?.message || `Error ${err?.status || "Network"}`),
@@ -326,7 +347,7 @@ export default function AskCampusPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-3">
               <span className="font-mono text-[10px] text-white/55">
-                UBMA Spaces AI · {aiResult.intent}
+                {aiResult.engine || "UBMA Spaces AI"} · {aiResult.intent}{aiResult.tools_used?.length ? ` · tools: ${aiResult.tools_used.join(", ")}` : ""}
               </span>
 
               <button
@@ -341,7 +362,7 @@ export default function AskCampusPage() {
           </div>
 
           {/* ================= DEDICATED ACTION PROPOSAL CARD (MANDATORY APPROVAL) ================= */}
-          {isActionProposal && !actionResult && (
+          {!isStreaming && isActionProposal && !actionResult && (
             <div className="rounded-2xl border border-amber-300/50 bg-amber-400/[0.16] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),0_20px_50px_rgba(0,0,0,0.35)] backdrop-blur-2xl space-y-3.5">
               <div className="flex items-center justify-between border-b border-white/15 pb-2.5">
                 <div className="flex items-center gap-2.5">
@@ -415,7 +436,7 @@ export default function AskCampusPage() {
           )}
 
           {/* Open Fault Tickets Returned */}
-          {aiResult.tickets?.length > 0 && (
+          {!isStreaming && aiResult.tickets?.length > 0 && (
             <div className="rounded-2xl border border-white/20 bg-white/[0.12] divide-y divide-white/10 backdrop-blur-2xl overflow-hidden">
               {aiResult.tickets.map((tk: any) => (
                 <div key={tk.number} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
@@ -434,7 +455,7 @@ export default function AskCampusPage() {
           )}
 
           {/* Matching Rooms Spotlight List */}
-          {aiResult.rooms?.length > 0 && (
+          {!isStreaming && aiResult.rooms?.length > 0 && (
             <div className="rounded-2xl border border-white/25 bg-white/[0.14] shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),0_20px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl overflow-hidden">
               <div className="flex items-center justify-between border-b border-white/15 px-4 py-2.5 text-xs text-white/75">
                 <span className="font-mono">{aiResult.rooms.length} matching space(s)</span>
@@ -475,10 +496,18 @@ export default function AskCampusPage() {
                           >
                             {isMaint ? t.maint : isBusy ? t.busy : t.free}
                           </span>
-                          {room.free_now && room.free_until && (
+                          {aiResult.extracted?.time_from ? (
                             <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-200">
-                              <Clock className="size-3" /> {t.until} {fmtTime(room.free_until)}
+                              <Clock className="size-3" /> {aiResult.extracted.date_from} · {aiResult.extracted.time_from}
+                              {aiResult.extracted.time_to ? `–${aiResult.extracted.time_to}` : ""}
                             </span>
+                          ) : (
+                            room.free_now &&
+                            room.free_until && (
+                              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-200">
+                                <Clock className="size-3" /> {t.until} {fmtTime(room.free_until)}
+                              </span>
+                            )
                           )}
                         </div>
 
@@ -501,6 +530,7 @@ export default function AskCampusPage() {
                               room,
                               date: aiResult.extracted?.date_from || undefined,
                               time: aiResult.extracted?.time_from || undefined,
+                              duration: aiResult.extracted?.duration_min || undefined,
                             })
                           }
                           className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 font-semibold text-[#0B141A] hover:bg-slate-200 disabled:opacity-40"
@@ -539,6 +569,7 @@ export default function AskCampusPage() {
           room={bookingCtx.room}
           initialDate={bookingCtx.date}
           initialTime={bookingCtx.time}
+          initialDuration={bookingCtx.duration}
           onClose={() => setBookingCtx(null)}
         />
       )}

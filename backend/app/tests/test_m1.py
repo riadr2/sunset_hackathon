@@ -57,7 +57,7 @@ def test_room_rbac_permissions(client):
     new_rm = {
         "code": "TD-TEST1",
         "name": "Salle Test RBAC",
-        "space_type": "td_tp",
+        "space_type": "td",
         "building_code": "BLOC-A",
         "floor": 1,
         "capacity_nom": 30,

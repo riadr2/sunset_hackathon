@@ -21,8 +21,9 @@ import { spaceTypeLabel } from "@/shared/lib/labels";
 import { useSession } from "@/stores/session";
 
 const TYPE_COLORS: Record<string, string> = {
-  td_tp: "#2dd4bf",
-  labo: "#38bdf8",
+  td: "#2dd4bf",
+  tp: "#38bdf8",
+  labo: "#818cf8",
   amphi: "#a78bfa",
   reunion: "#fbbf24",
   visio: "#f472b6",

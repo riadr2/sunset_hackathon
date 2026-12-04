@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Mail, Menu, Shield, Smartphone, X } from "lucide-react";
+import { Bell, Mail, Menu, Shield, Smartphone, Sparkles, X } from "lucide-react";
+import { useEffect } from "react";
+import { CopilotDrawer } from "@/shared/ui/CopilotDrawer";
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
 
@@ -34,6 +36,14 @@ export function Topbar() {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") { e.preventDefault(); setCopilotOpen((v) => !v); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const [drawerTab, setDrawerTab] = useState<"notif" | "email" | "sms">("notif");
 
   const { data: notifications } = useQuery({
@@ -101,6 +111,15 @@ export function Topbar() {
 
           <button
             type="button"
+            onClick={() => setCopilotOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-teal-300/35 bg-teal-400/15 px-3 py-1.5 text-xs font-semibold text-teal-100 hover:bg-teal-400/25 transition-colors"
+            title="Campus AI Copilot (⌘J)"
+          >
+            <Sparkles className="size-3.5" />
+            <span className="hidden sm:inline">AI Copilot</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setVaultOpen(true)}
             className="rounded-full border border-white/15 bg-white/[0.06] p-2 text-slate-200 hover:bg-white/15 hover:text-white transition-colors"
             title={tr(lang, "vaultTitle")}
@@ -126,6 +145,7 @@ export function Topbar() {
       </header>
 
       {vaultOpen && <SecurityVaultModal onClose={() => setVaultOpen(false)} />}
+      <CopilotDrawer open={copilotOpen} onClose={() => setCopilotOpen(false)} />
 
       {drawerOpen && (
         <div

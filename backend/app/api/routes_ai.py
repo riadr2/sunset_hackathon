@@ -1,4 +1,4 @@
-"""Protected Multi-Turn Campus AI Router."""
+"""Protected Site-Wide Multi-Turn Campus AI Router."""
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -13,10 +13,11 @@ router = APIRouter(prefix="/ai", tags=["ai-assistant"])
 
 
 class AskIn(BaseModel):
-    prompt: str = Field(min_length=1, max_length=300)
+    prompt: str = Field(min_length=1, max_length=500)
     lang: str = "en"
     history: list[dict[str, str]] = []
     prev_extracted: dict[str, Any] = {}
+    page_context: str = "/"
 
 
 class ExecuteActionIn(BaseModel):
@@ -36,6 +37,7 @@ def ask_campus(
         lang=payload.lang,
         history=payload.history,
         prev_extracted=payload.prev_extracted,
+        page_context=payload.page_context,
     )
 
 
