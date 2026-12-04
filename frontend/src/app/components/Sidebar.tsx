@@ -25,7 +25,7 @@ import { useSession } from "@/stores/session";
 import { useSidebar } from "@/stores/sidebar";
 
 const ALL_ROLES: RoleCode[] = ["A1", "A2", "A3", "N1", "N2", "N3", "N4"];
-const EXAM_ROLES: RoleCode[] = ["A2", "A3", "N1", "N2", "N3"];
+const EXAM_ROLES: RoleCode[] = ["A1", "A2", "A3", "N1", "N2", "N3"];
 const KEYS_ROLES: RoleCode[] = ["A2", "A3", "N1", "N2", "N3", "N4"];
 const GUARD_ROLES: RoleCode[] = ["A3", "N1", "N2", "N3", "N4"];
 

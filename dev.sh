@@ -14,7 +14,7 @@ lsof -ti:8000 | xargs kill -9 2>/dev/null || true
 (
   cd "$ROOT/backend"
   source .venv/bin/activate
-  exec uvicorn app.main:app --port 8000
+  exec uvicorn app.main:app --reload --port 8000
 ) &
 BACK_PID=$!
 

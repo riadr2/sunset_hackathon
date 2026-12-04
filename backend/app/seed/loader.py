@@ -19,6 +19,11 @@ from app.models import (
     AuthChallenge,
     BuildingUnit,
     DemoUser,
+    ExamProposal,
+    AfterHoursPass,
+    GearCustody,
+    GuardSweepLog,
+    LostItem,
     MaintenanceTicket,
     Notification,
     PreventiveContract,
@@ -78,6 +83,11 @@ def seed_all(db: Session) -> dict:
         Room,
         BuildingUnit,
         DemoUser,
+    ExamProposal,
+    AfterHoursPass,
+    GearCustody,
+    GuardSweepLog,
+    LostItem,
     ):
         db.execute(model.__table__.delete())
     db.commit()
@@ -317,6 +327,246 @@ def seed_all(db: Session) -> dict:
         src = "R2" if usage == "cours_regulier" else "R6" if usage == "evenement" else "UI"
         dem = "deptinfo@univ-annaba.dz" if usage == "cours_regulier" else "mansouri@univ-annaba.dz"
         add_booking(r[0], d, h1, m1, h2, m2, title, "Groupe A", teacher, usage, dem, "confirmee", source=src)
+
+    db.add_all(
+        [
+            LostItem(
+                kind="found",
+                room_code="ELN-43",
+                category="electronics",
+                item_name="Casio fx-991EX Scientific Calculator",
+                description="Left on the second-row desk after morning tutorial.",
+                occurred_at=_utc_dt(d1, 9, 35),
+                reporter_login="mansouri@univ-annaba.dz",
+                reporter_name="Dr. F. Mansouri (Enseignant)",
+                matched_session="ELN-43 · 08:00–09:30",
+                status="open",
+            ),
+            LostItem(
+                kind="found",
+                room_code="INFO-02",
+                category="electronics",
+                item_name="Blue SanDisk 32GB USB Flash Drive",
+                description="Found plugged into workstation #12.",
+                occurred_at=_utc_dt(d1, 14, 35),
+                reporter_login="etudiant@univ-annaba.dz",
+                reporter_name="Y. Meziane (Étudiant L2)",
+                matched_session="INFO-02 · 13:00–14:30",
+                status="open",
+            ),
+            LostItem(
+                kind="lost",
+                room_code="AMPHI-01",
+                category="id_card",
+                item_name="UBMA Student Card (L3 Info)",
+                description="Dropped near the front exit after Systems lecture.",
+                occurred_at=_utc_dt(d0, 9, 40),
+                reporter_login="etudiant@univ-annaba.dz",
+                reporter_name="Y. Meziane (Étudiant L2)",
+                matched_session="AMPHI-01 · 08:00–09:30",
+                status="open",
+            ),
+        ]
+    )
+
+    # Upcoming Exams & Defenses (Exam & Defense Planner)
+    exam_day = TODAY + timedelta(days=1)
+    for rcode, hh1, mm1, hh2, mm2, title, grp, profs, dem, st, eff in [
+        ("AMPHI-01", 17, 30, 19, 0, "Examen Final : Systèmes Temps Réels", "L3 Informatique", "Khadir Mohamed Tarek · Badache Sihem", "deptinfo@univ-annaba.dz", "confirmee", 110),
+        ("ELN-43", 17, 30, 19, 0, "Contrôle Continu : Capteurs & Instrumentation", "M1 Instrumentation", "Zermi Narima · Doghmane N.", "mansouri@univ-annaba.dz", "confirmee", 22),
+        ("AUDIT-03", 17, 30, 19, 30, "Soutenance Master : Réseaux & Sécurité", "M2 Réseaux", "Ghoualmi Nacira · Tolba Cherif", "mansouri@univ-annaba.dz", "demandee", 45),
+    ]:
+        s_dt = _utc_dt(exam_day, hh1, mm1)
+        e_dt = _utc_dt(exam_day, hh2, mm2)
+        clash = db.execute(
+            select(Reservation).where(
+                Reservation.room_code == rcode,
+                Reservation.status.in_(("confirmee", "demandee")),
+                Reservation.starts_at < e_dt,
+                Reservation.ends_at > s_dt,
+            )
+        ).scalars().first()
+        if not clash:
+            db.add(
+                Reservation(
+                    room_code=rcode,
+                    starts_at=s_dt,
+                    ends_at=e_dt,
+                    motive=title,
+                    group_name=grp,
+                    teacher=profs,
+                    usage="examen",
+                    effectif=eff,
+                    required_equipment=[],
+                    demandeur=dem,
+                    department="Faculté de Technologie",
+                    status=st,
+                    source="UI",
+                    qr_token=f"UBMA-{secrets.token_hex(6).upper()}",
+                    workflow_timeline=[
+                        {"step": "Demande", "at": t_now.isoformat(), "done": True, "actor": dem},
+                        {"step": "Contrôle & Priorité", "at": t_now.isoformat(), "done": True, "actor": "Système UBMA"},
+                        {"step": "Décision", "at": t_now.isoformat() if st == "confirmee" else None, "done": st == "confirmee", "actor": "benali@univ-annaba.dz" if st == "confirmee" else ""},
+                    ],
+                )
+            )
+    db.flush()
+
+    # 5b. Seed ALL 25 University-Wide Exam Cohorts across all 24 UBMA Sidi Amar Departments
+    from app.api.routes_exams import solve_university_cohorts
+    from app.seed.ubma_master import ALL_SIDI_AMAR_EXAM_COHORTS
+    next_sun = TODAY + timedelta(days=((6 - TODAY.weekday()) % 7) + 21)
+
+    cohorts_seed = []
+    for fac, dept, lvl, sec, count, merged, mod_tuples in ALL_SIDI_AMAR_EXAM_COHORTS:
+        c = ExamProposal(
+            faculty=fac,
+            department=dept,
+            level=lvl,
+            section_label=sec,
+            student_count=count,
+            two_sections_merged=merged,
+            week1_start=next_sun.isoformat(),
+            delegate_login="etudiant@univ-annaba.dz",
+            delegate_note=f"Order agreed by {dept} {lvl} student delegates.",
+            teacher_override_by="Dept. Committee",
+            status="published",
+            modules=[
+                {"name": mname, "mode": mmode, "teacher": mprof, "order": idx + 1}
+                for idx, (mname, mmode, mprof) in enumerate(mod_tuples)
+            ],
+        )
+        db.add(c)
+        cohorts_seed.append(c)
+
+    db.flush()
+    solved_seed = solve_university_cohorts(db, cohorts_seed, next_sun.isoformat())
+    for c in cohorts_seed:
+        c.generated_schedule = solved_seed[c.id]
+        for slot in c.generated_schedule:
+            if slot["mode"] == "online_remote":
+                continue
+            s_dt = datetime.fromisoformat(slot["starts_at"])
+            e_dt = datetime.fromisoformat(slot["ends_at"])
+            for rcode in slot["rooms"]:
+                db.add(
+                    Reservation(
+                        room_code=rcode,
+                        starts_at=s_dt,
+                        ends_at=e_dt,
+                        motive=slot["module"],
+                        group_name=f"{c.department} · {c.level} ({c.section_label})",
+                        teacher=slot["teacher"],
+                        usage="examen",
+                        effectif=max(1, c.student_count // len(slot["rooms"])),
+                        required_equipment=[],
+                        demandeur="deptinfo@univ-annaba.dz",
+                        department=c.department,
+                        status="confirmee",
+                        source="R2",
+                        qr_token=f"UBMA-{secrets.token_hex(6).upper()}",
+                        workflow_timeline=[{"step": "Planification", "at": t_now.isoformat(), "done": True, "actor": "Rectorat / Dept"}],
+                    )
+                )
+    db.flush()
+
+    # 5c. Seed Keys & Gear Custody Desk
+    db.add_all(
+        [
+            GearCustody(
+                room_code="ELN-43",
+                item_type="room_key",
+                item_label="Room Key — ELN-43",
+                holder_name="Zermi Narima",
+                holder_login="mansouri@univ-annaba.dz",
+                issued_by="Mme L. Benali (Personnel ATS)",
+                checked_out_at=t_now - timedelta(minutes=45),
+                due_back_at=t_now + timedelta(minutes=75),
+                status="checked_out",
+                notes="",
+            ),
+            GearCustody(
+                room_code="AMPHI-01",
+                item_type="mic_kit",
+                item_label="Wireless Microphone Kit — AMPHI-01",
+                holder_name="Khadir Mohamed Tarek",
+                holder_login="deptinfo@univ-annaba.dz",
+                issued_by="Mme L. Benali (Personnel ATS)",
+                checked_out_at=t_now - timedelta(hours=1),
+                due_back_at=t_now + timedelta(hours=1),
+                status="checked_out",
+                notes="",
+            ),
+            GearCustody(
+                room_code="INFO-02",
+                item_type="projector",
+                item_label="Portable Epson Data-Show #2",
+                holder_name="Dr. F. Mansouri (Enseignant)",
+                holder_login="mansouri@univ-annaba.dz",
+                issued_by="Mme L. Benali (Personnel ATS)",
+                checked_out_at=t_now - timedelta(hours=4),
+                due_back_at=t_now - timedelta(minutes=50),
+                status="checked_out",
+                notes="",
+            ),
+            GearCustody(
+                room_code="H12",
+                item_type="room_key",
+                item_label="Room Key — H12",
+                holder_name="Merzoud Mouloud",
+                holder_login="mansouri@univ-annaba.dz",
+                issued_by="Mme L. Benali (Personnel ATS)",
+                checked_out_at=t_now - timedelta(hours=6),
+                due_back_at=t_now - timedelta(hours=4),
+                returned_at=t_now - timedelta(hours=4, minutes=5),
+                status="returned",
+                notes="",
+            ),
+        ]
+    )
+    db.flush()
+
+    # 5d. Seed Guard Sweep & After-Hours Clearances
+    today_str = TODAY.isoformat()
+    db.add_all(
+        [
+            AfterHoursPass(
+                room_code="LABO-LRI",
+                holder_name="Khadir Mohamed Tarek & PhD Team",
+                reason="AI cluster training run & thesis prep",
+                pass_date=today_str,
+                valid_until="21:00",
+                status="active",
+                issued_by="Mme L. Benali (Personnel ATS)",
+            ),
+            AfterHoursPass(
+                room_code="AMPHI-01",
+                holder_name="OSCA Student Club",
+                reason="Stage & projector check for tomorrow's workshop",
+                pass_date=today_str,
+                valid_until="19:30",
+                status="active",
+                issued_by="Chef Département Info",
+            ),
+            GuardSweepLog(
+                sweep_date=today_str,
+                mode="morning",
+                room_code="AMPHI-01",
+                building_code="AMPHI",
+                swept_by="Mme L. Benali (Personnel ATS)",
+                swept_at=t_now - timedelta(hours=4),
+            ),
+            GuardSweepLog(
+                sweep_date=today_str,
+                mode="morning",
+                room_code="ELN-43",
+                building_code="BLOC-ELN",
+                swept_by="Mme L. Benali (Personnel ATS)",
+                swept_at=t_now - timedelta(hours=4),
+            ),
+        ]
+    )
+    db.flush()
 
     # 6. Preventive Contracts
     db.add_all(

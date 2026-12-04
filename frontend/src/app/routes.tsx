@@ -13,13 +13,18 @@ import { WorkspaceStub } from "@/shared/ui/WorkspaceStub";
 const AskCampusPage = lazy(() => import("@/features/ask/AskCampusPage"));
 const BookingStudioPage = lazy(() => import("@/features/studio/BookingStudioPage"));
 const FaultDeskPage = lazy(() => import("@/features/tickets/FaultDeskPage"));
+const ClubsEventsPage = lazy(() => import("@/features/events/ClubsEventsPage"));
+const LostFoundPage = lazy(() => import("@/features/lostfound/LostFoundPage"));
+const ExamPlannerPage = lazy(() => import("@/features/exams/ExamPlannerPage"));
+const KeysGearPage = lazy(() => import("@/features/keys/KeysGearPage"));
+const GuardSweepPage = lazy(() => import("@/features/guard/GuardSweepPage"));
 const QrApprovePage = lazy(() => import("@/features/auth/QrApprovePage"));
 const DoorPage = lazy(() => import("@/features/door/DoorPage"));
 const VerifyQrPage = lazy(() => import("@/features/door/VerifyQrPage"));
 
 const Fallback = <div className="p-8 text-center text-xs text-white/60">...</div>;
 
-const EXAM_ROLES: RoleCode[] = ["A2", "A3", "N1", "N2", "N3"];
+const EXAM_ROLES: RoleCode[] = ["A1", "A2", "A3", "N1", "N2", "N3"];
 const KEYS_ROLES: RoleCode[] = ["A2", "A3", "N1", "N2", "N3", "N4"];
 const GUARD_ROLES: RoleCode[] = ["A3", "N1", "N2", "N3", "N4"];
 
@@ -68,13 +73,13 @@ export const router = createBrowserRouter([
           { path: "/", element: <Suspense fallback={Fallback}><AskCampusPage /></Suspense> },
           { path: "/studio", element: <Suspense fallback={Fallback}><BookingStudioPage /></Suspense> },
           { path: "/faults", element: <Suspense fallback={Fallback}><FaultDeskPage /></Suspense> },
-          { path: "/events", element: <WorkspaceStub titleKey="navEvents" descKey="descEvents" /> },
-          { path: "/lost-found", element: <WorkspaceStub titleKey="navLost" descKey="descLost" /> },
+          { path: "/events", element: <Suspense fallback={Fallback}><ClubsEventsPage /></Suspense> },
+          { path: "/lost-found", element: <Suspense fallback={Fallback}><LostFoundPage /></Suspense> },
           {
             path: "/exams",
             element: (
               <ProtectedRoute allowedRoles={EXAM_ROLES}>
-                <WorkspaceStub titleKey="navExams" descKey="descExams" />
+                <Suspense fallback={Fallback}><ExamPlannerPage /></Suspense>
               </ProtectedRoute>
             ),
           },
@@ -82,7 +87,7 @@ export const router = createBrowserRouter([
             path: "/keys-gear",
             element: (
               <ProtectedRoute allowedRoles={KEYS_ROLES}>
-                <WorkspaceStub titleKey="navKeys" descKey="descKeys" />
+                <Suspense fallback={Fallback}><KeysGearPage /></Suspense>
               </ProtectedRoute>
             ),
           },
@@ -90,7 +95,7 @@ export const router = createBrowserRouter([
             path: "/guard-sweep",
             element: (
               <ProtectedRoute allowedRoles={GUARD_ROLES}>
-                <WorkspaceStub titleKey="navGuard" descKey="descGuard" />
+                <Suspense fallback={Fallback}><GuardSweepPage /></Suspense>
               </ProtectedRoute>
             ),
           },

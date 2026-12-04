@@ -259,6 +259,98 @@ class AuditEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class LostItem(Base):
+    """Room-linked Lost & Found with automatic class schedule matching."""
+    __tablename__ = "lost_items"
+    __table_args__ = (Index("ix_lost_room_status", "room_code", "status"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(10))  # found | lost
+    room_code: Mapped[str] = mapped_column(ForeignKey("rooms.code", ondelete="CASCADE"))
+    category: Mapped[str] = mapped_column(String(24), default="other")
+    item_name: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    photo_data: Mapped[str] = mapped_column(Text, default="")
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reporter_login: Mapped[str] = mapped_column(String(120))
+    reporter_name: Mapped[str] = mapped_column(String(120))
+    matched_session: Mapped[str] = mapped_column(String(240), default="")
+    status: Mapped[str] = mapped_column(String(16), default="open")  # open | returned
+    claimed_by: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ExamProposal(Base):
+    """Collaborative Student-Delegate + Teacher 2-Week Exam Timetable Plan."""
+    __tablename__ = "exam_proposals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    faculty: Mapped[str] = mapped_column(String(120))
+    department: Mapped[str] = mapped_column(String(120))
+    level: Mapped[str] = mapped_column(String(24))  # L1 | L2 | L3 | M1 | M2
+    section_label: Mapped[str] = mapped_column(String(80), default="Section A")
+    student_count: Mapped[int] = mapped_column(Integer, default=90)
+    two_sections_merged: Mapped[bool] = mapped_column(Boolean, default=False)
+    week1_start: Mapped[str] = mapped_column(String(16))  # YYYY-MM-DD (Sunday)
+    modules: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    generated_schedule: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    delegate_login: Mapped[str] = mapped_column(String(120), default="")
+    delegate_note: Mapped[str] = mapped_column(Text, default="")
+    teacher_override_by: Mapped[str] = mapped_column(String(120), default="")
+    teacher_note: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="delegate_draft")  # delegate_draft | teacher_reviewed | published
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class GearCustody(Base):
+    """Digital custody log for physical room keys, portable projectors, and mics."""
+    __tablename__ = "gear_custody"
+    __table_args__ = (Index("ix_gear_room_status", "room_code", "status"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    room_code: Mapped[str] = mapped_column(ForeignKey("rooms.code", ondelete="CASCADE"))
+    item_type: Mapped[str] = mapped_column(String(24))  # room_key | projector | mic_kit | hdmi_kit | lab_badge
+    item_label: Mapped[str] = mapped_column(String(160))
+    holder_name: Mapped[str] = mapped_column(String(120))
+    holder_login: Mapped[str] = mapped_column(String(120), default="")
+    issued_by: Mapped[str] = mapped_column(String(120), default="")
+    checked_out_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    due_back_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+    status: Mapped[str] = mapped_column(String(16), default="checked_out")  # checked_out | returned
+    notes: Mapped[str] = mapped_column(String(240), default="")
+
+
+class GuardSweepLog(Base):
+    """Daily morning unlock & evening AC/lights shutdown guard checklist."""
+    __tablename__ = "guard_sweep_logs"
+    __table_args__ = (Index("ix_sweep_date_mode", "sweep_date", "mode"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sweep_date: Mapped[str] = mapped_column(String(16))
+    mode: Mapped[str] = mapped_column(String(12))  # morning | evening
+    room_code: Mapped[str] = mapped_column(ForeignKey("rooms.code", ondelete="CASCADE"))
+    building_code: Mapped[str] = mapped_column(String(16))
+    swept_by: Mapped[str] = mapped_column(String(120))
+    swept_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    note: Mapped[str] = mapped_column(String(200), default="")
+
+
+class AfterHoursPass(Base):
+    """Authorized after-hours stay clearance for labs, clubs & research teams."""
+    __tablename__ = "after_hours_passes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    room_code: Mapped[str] = mapped_column(ForeignKey("rooms.code", ondelete="CASCADE"))
+    holder_name: Mapped[str] = mapped_column(String(120))
+    reason: Mapped[str] = mapped_column(String(200))
+    pass_date: Mapped[str] = mapped_column(String(16))
+    valid_until: Mapped[str] = mapped_column(String(8))  # HH:MM
+    status: Mapped[str] = mapped_column(String(12), default="active")  # active | cleared
+    issued_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 @event.listens_for(Base.metadata, "after_create")
 def _install_postgres_exclusion_constraint(target, connection, **kw):
     if connection.dialect.name != "postgresql":

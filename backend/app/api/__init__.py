@@ -2,6 +2,10 @@ from app.api.routes_ai import router as ai_router
 from app.api.routes_auth import router as auth_router
 from app.api.routes_bookings import router as bookings_router
 from app.api.routes_door import router as door_router
+from app.api.routes_exams import router as exams_router
+from app.api.routes_keys_gear import router as keys_gear_router
+from app.api.routes_guard_sweep import router as guard_sweep_router
+from app.api.routes_lost_found import router as lost_found_router
 from app.api.routes_maintenance import router as maintenance_router
 from app.api.routes_meta import router as meta_router
 from app.api.routes_patrimoine_reports import router as patrimoine_router
@@ -13,6 +17,10 @@ __all__ = [
     "auth_router",
     "bookings_router",
     "door_router",
+    "exams_router",
+    "keys_gear_router",
+    "guard_sweep_router",
+    "lost_found_router",
     "maintenance_router",
     "meta_router",
     "patrimoine_router",
