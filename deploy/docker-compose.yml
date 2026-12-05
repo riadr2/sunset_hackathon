@@ -23,6 +23,8 @@ services:
       dockerfile: ../deploy/api.Dockerfile
     environment:
       SUNSET_DATABASE_URL: postgresql+psycopg://sunset:sunset@db:5432/sunset
+      SUNSET_SMTP_HOST: mailpit
+      SUNSET_SMTP_PORT: "1025"
     ports:
       - "8000:8000"
     depends_on:
@@ -31,6 +33,21 @@ services:
     command: >
       sh -c "python -m app.seed.cli &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: deploy/frontend.Dockerfile
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+      - "1025:1025"
 
 volumes:
   sunset_pgdata:

@@ -103,6 +103,7 @@ def list_demo_users(db: Session = Depends(get_db)):
             "name": u.name,
             "login": u.login,
             "department": u.department,
+            "title": u.title,
             "powers": u.powers,
             "totp_enabled": u.totp_enabled,
         }
@@ -144,6 +145,13 @@ def get_me(db: Session = Depends(get_db), actor: Actor = Depends(require_actor))
         "name": user.name,
         "role": user.role,
         "department": user.department,
+        "powers": user.powers,
+        "matricule": user.matricule,
+        "title": user.title,
+        "phone": user.phone,
+        "office": user.office,
+        "bio": user.bio,
+        "specialty_modules": user.specialty_modules or [],
         "totp_enabled": user.totp_enabled,
         "recovery_codes_remaining": len(user.recovery_codes_hashes or []),
         "passkeys": [

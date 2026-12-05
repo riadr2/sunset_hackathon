@@ -69,11 +69,14 @@ class Room(Base):
     capacity_max: Mapped[int] = mapped_column(Integer)
 
     equip_vp: Mapped[bool] = mapped_column(Boolean, default=False)
+    equip_whiteboard: Mapped[bool] = mapped_column(Boolean, default=True)
+    equip_chalkboard: Mapped[bool] = mapped_column(Boolean, default=False)
     equip_tbi: Mapped[bool] = mapped_column(Boolean, default=False)
     equip_clim: Mapped[bool] = mapped_column(Boolean, default=False)
     equip_pmr: Mapped[bool] = mapped_column(Boolean, default=False)
     equip_reseau: Mapped[bool] = mapped_column(Boolean, default=True)
     equip_securite: Mapped[bool] = mapped_column(Boolean, default=True)
+    software_tags: Mapped[str] = mapped_column(String(255), default="")
 
     department: Mapped[str] = mapped_column(String(120))
     manager: Mapped[str] = mapped_column(String(120))
@@ -182,6 +185,12 @@ class DemoUser(Base):
     login: Mapped[str] = mapped_column(String(120), unique=True)
     department: Mapped[str] = mapped_column(String(120), default="Faculté de Technologie")
     powers: Mapped[str] = mapped_column(String(255))
+    matricule: Mapped[str] = mapped_column(String(32), default="")
+    title: Mapped[str] = mapped_column(String(120), default="")
+    phone: Mapped[str] = mapped_column(String(32), default="")
+    office: Mapped[str] = mapped_column(String(120), default="")
+    bio: Mapped[str] = mapped_column(String(255), default="")
+    specialty_modules: Mapped[list[str]] = mapped_column(JSON, default=list)
     password_hash: Mapped[str] = mapped_column(String(255), default="")
     totp_secret: Mapped[str] = mapped_column(String(64), default="")
     totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -423,3 +432,71 @@ def _install_postgres_exclusion_constraint(target, connection, **kw):
         END $$;
         """
     )
+
+class RoomEquipmentState(Base):
+    """Live Admin / ATS Override: real-time truth state per hardware item."""
+    __tablename__ = "room_equipment_states"
+    __table_args__ = (Index("ix_eq_state_room", "room_code", "equipment"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    room_code: Mapped[str] = mapped_column(ForeignKey("rooms.code", ondelete="CASCADE"))
+    equipment: Mapped[str] = mapped_column(String(24))  # vp, whiteboard, chalkboard, clim, tbi, reseau
+    state: Mapped[str] = mapped_column(String(16), default="operational")  # operational | degraded | broken
+    detail: Mapped[str] = mapped_column(String(200), default="")
+    verified_by: Mapped[str] = mapped_column(String(120), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class StoredAsset(Base):
+    """الممتلكات المنسية — Patrimoine oublié: Warehouse stored assets available for reuse."""
+    __tablename__ = "stored_assets"
+    __table_args__ = (Index("ix_stored_status_cat", "status", "category"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    asset_code: Mapped[str] = mapped_column(String(24), unique=True)
+    name: Mapped[str] = mapped_column(String(160))
+    category: Mapped[str] = mapped_column(String(40))  # Projector, Screen, Furniture, Audio, Lab Instrument, Workstation
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+    warehouse_location: Mapped[str] = mapped_column(String(140))
+    condition: Mapped[str] = mapped_column(String(20), default="operational")  # operational | repairable | scrap
+    donor_room: Mapped[str] = mapped_column(String(64), default="")
+    notes: Mapped[str] = mapped_column(String(240), default="")
+    status: Mapped[str] = mapped_column(String(20), default="in_storage")  # in_storage | reallocated
+    reallocated_to_room: Mapped[str] = mapped_column(String(32), default="")
+    estimated_value_dzd: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class BlockUtilityOutage(Base):
+    """Block Utilities & Outages (Water cutoffs / Power grid / Heating plant)."""
+    __tablename__ = "block_utility_outages"
+    __table_args__ = (Index("ix_utility_bld_status", "building_code", "status"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    building_code: Mapped[str] = mapped_column(String(16))
+    utility_type: Mapped[str] = mapped_column(String(20))  # water (no water in block), electricity, heating
+    status: Mapped[str] = mapped_column(String(16), default="active")  # active | resolved
+    severity: Mapped[str] = mapped_column(String(16), default="critical")  # critical | moderate
+    reported_by: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(String(240))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+
+
+class CampusCamera(Base):
+    """CCTV Surveillance Camera inventory and live video feed registry."""
+    __tablename__ = "campus_cameras"
+    __table_args__ = (Index("ix_cam_bld_status", "building_code", "status"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    camera_code: Mapped[str] = mapped_column(String(24), unique=True)
+    building_code: Mapped[str] = mapped_column(String(16))
+    floor: Mapped[int] = mapped_column(SmallInteger, default=0)
+    location_desc: Mapped[str] = mapped_column(String(140))
+    status: Mapped[str] = mapped_column(String(16), default="online")  # online | offline | maintenance
+    has_recording: Mapped[bool] = mapped_column(Boolean, default=True)
+    resolution: Mapped[str] = mapped_column(String(16), default="1080p")
+    ip_address: Mapped[str] = mapped_column(String(32), default="10.13.4.10")
+    last_motion_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+

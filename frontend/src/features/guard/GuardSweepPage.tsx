@@ -27,6 +27,37 @@ type GuardTab = "morning" | "evening" | "passes";
 type StatusFilter = "all" | "todo" | "done";
 
 const COPY = {
+  fr: {
+    title: "Ronde & Fermeture",
+    sub: "Ouverture matinale, extinction climatisation/éclairage le soir et autorisations tardives.",
+    tabMorning: "Ronde Matin",
+    tabEvening: "Ronde Soir",
+    tabPasses: "Autorisations Tardives",
+    allBlocs: "Salles principales",
+    searchPh: "Rechercher salle ou département...",
+    filterAll: "Tout",
+    filterTodo: "À faire",
+    filterDone: "Fait",
+    confirmBatch: "Valider Top 20",
+    confirmDone: "Valider",
+    doneBadge: "Vérifiée",
+    undo: "Annuler",
+    firstClass: "Ouverture",
+    lastClass: "Fin dernier cours",
+    keyOut: "Clé détenue par",
+    stayPass: "Autorisé jusqu'à",
+    issuePass: "Délivrer autorisation",
+    closeForm: "Annuler",
+    room: "Salle",
+    holder: "Personne / Équipe autorisée",
+    reason: "Motif",
+    until: "Valable jusqu'à",
+    submitPass: "Émettre",
+    clearPass: "Confirmer sortie",
+    activeBadge: "Actif",
+    clearedBadge: "Sortie confirmée",
+    empty: "Aucune salle correspondante.",
+  },
   en: {
     title: "Guard Sweep",
     sub: "Morning room rounds, evening power shutdown, and after-hours stay passes.",
@@ -93,7 +124,8 @@ const COPY = {
 
 export default function GuardSweepPage() {
   const qc = useQueryClient();
-  const lang = useSession((s) => s.lang);
+  const { user, lang } = useSession();
+  const canSweep = user ? ["A3", "W1", "SUP"].includes(user.role) : false;
   const t = COPY[lang];
 
   const [tab, setTab] = useState<GuardTab>("evening");
@@ -258,7 +290,6 @@ export default function GuardSweepPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{t.title}</h1>
-          <p className="text-xs text-white/70">{t.sub}</p>
         </div>
 
         <button
@@ -429,7 +460,7 @@ export default function GuardSweepPage() {
               />
             </div>
 
-            {uncheckedCodes.length > 0 && (
+            {canSweep && uncheckedCodes.length > 0 && (
               <button
                 type="button"
                 onClick={() => sweepMut.mutate(uncheckedCodes.slice(0, 20))}
@@ -561,7 +592,7 @@ export default function GuardSweepPage() {
                     <RotateCcw className="size-3.5" />
                   </button>
                 </div>
-              ) : (
+              ) : canSweep ? (
                 <button
                   type="button"
                   onClick={() => sweepMut.mutate([it.room_code])}
@@ -571,6 +602,8 @@ export default function GuardSweepPage() {
                   <Check className="size-3.5" />
                   <span>{t.confirmDone}</span>
                 </button>
+              ) : (
+                <span className="rounded-xl border border-white/15 bg-white/[0.06] px-3 py-1.5 text-white/55 font-mono text-[10px]">View only</span>
               )}
             </div>
           ))}

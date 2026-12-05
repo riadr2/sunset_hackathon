@@ -33,6 +33,34 @@ const ITEM_TYPES = [
 ];
 
 const COPY = {
+  fr: {
+    title: "Clés & Matériel",
+    sub: "Suivi des clés de salles, vidéoprojecteurs portables et kits audio.",
+    checkoutBtn: "Sortir clé / matériel",
+    closeForm: "Annuler",
+    tabOut: "Sortis",
+    tabOverdue: "En retard",
+    tabHistory: "Historique",
+    searchPh: "Rechercher salle, matériel ou détenteur...",
+    itemType: "Type",
+    room: "Salle",
+    holder: "Remis à",
+    dueTime: "Retour prévu",
+    notes: "État / Notes (optionnel)",
+    notesPh: "ex : Avec câble HDMI et télécommande...",
+    submitCheckout: "Confirmer la sortie",
+    submitting: "Enregistrement...",
+    keyWarning: "Clé déjà détenue par",
+    dueLabel: "Retour",
+    overdueBadge: "En retard",
+    returnedBadge: "Retourné",
+    markReturned: "Enregistrer retour",
+    returnNotePh: "État au retour (optionnel)...",
+    confirmReturn: "Confirmer retour",
+    noItems: "Aucun élément dans cette vue.",
+    outAt: "Sortie",
+    backAt: "Retour",
+  },
   en: {
     title: "Keys & Gear Desk",
     sub: "Track physical room keys, portable projectors, and audio kits checked out across Sidi Amar.",
@@ -225,7 +253,6 @@ export default function KeysGearPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{t.title}</h1>
-          <p className="text-xs text-white/70">{t.sub}</p>
         </div>
 
         <button
@@ -445,7 +472,7 @@ export default function KeysGearPage() {
                 {isReturning && (
                   <div className="animate-auth-enter flex flex-wrap items-center gap-2 rounded-xl border border-emerald-300/30 bg-black/25 p-3">
                     <input
-                      autoFocus
+                     
                       value={returnNote}
                       onChange={(e) => setReturnNote(e.target.value)}
                       placeholder={t.returnNotePh}

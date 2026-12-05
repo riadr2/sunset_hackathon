@@ -95,3 +95,23 @@ def test_ma02_to_ma04_full_lifecycle_and_impact_alerts(client):
 
     rm_after = client.get("/api/v1/rooms/H12").json()
     assert rm_after["status"] == "disponible"
+
+
+def test_ma06_r7_mgx_refusal_over_200k(client):
+    s, _ = _slot(days=75)
+    tk = client.post(
+        "/api/v1/tickets",
+        json={"room_code": "J24", "equipment": "clim", "description": "Remplacement complet groupe froid", "urgency": "haute"},
+        headers={"X-Role": "A1"},
+    ).json()
+
+    ref = client.post(
+        f"/api/v1/tickets/{tk['number']}/plan",
+        json={"planned_for": s, "provider": "EXT-CLIM", "quote_dzd": 320000, "duration_hours": 4, "validate_r7_mgx": True},
+        headers={"X-Role": "A3"},
+    )
+    assert ref.status_code == 200
+    b = ref.json()
+    assert b["ticket"]["r7_mgx_status"] == "refus"
+    assert b["ticket"]["status"] == "declared"
+    assert client.get("/api/v1/rooms/J24").json()["status"] == "disponible"

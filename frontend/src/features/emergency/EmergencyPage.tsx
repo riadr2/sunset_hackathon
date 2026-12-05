@@ -49,6 +49,26 @@ function getBlocGeo(code: string, index: number): { pos: [number, number]; assem
 }
 
 const COPY = {
+  fr: {
+    title: "Urgence & Évacuation",
+    sub: "Carte GPS du campus Sidi Amar, points de rassemblement et accès PMR.",
+    triggerDrill: "Lancer exercice d'évacuation",
+    clearDrill: "Lever l'alerte",
+    contacts: [
+      { label: "Protection Civile", num: "14 / 1021" },
+      { label: "Police", num: "17 / 1548" },
+      { label: "Gendarmerie", num: "1055" },
+      { label: "Infirmerie Campus", num: "Clinique Sidi Amar" },
+    ],
+    mapTitle: "Carte Campus Sidi Amar",
+    satView: "Satellite",
+    streetView: "Plan",
+    assembly: "Point de rassemblement",
+    pmrRooms: "Accès PMR",
+    directoryTitle: "Bâtiments & Points de Rassemblement",
+    directorySub: "Sélectionnez un bâtiment pour localiser son point de rassemblement.",
+    floors: "niveaux",
+  },
   en: {
     title: "Emergency & Evacuation",
     sub: "Live GPS campus map of UBMA Sidi Amar, assembly points, and step-free evacuation routes.",
@@ -279,7 +299,6 @@ export default function EmergencyPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{t.title}</h1>
-          <p className="text-xs text-white/70">{t.sub}</p>
         </div>
 
         {isManager && !data?.drill?.active && (

@@ -28,6 +28,17 @@ class RankedRoom(BaseModel):
     occupant_usage: str = ""
     occupant_motive: str = ""
     active_tickets_count: int = 0
+    fit_pct: int | None = None
+    software_tags: str = ""
+
+
+class RoomPair(BaseModel):
+    building_code: str
+    floor: int
+    floor_label: str
+    combined_capacity: int
+    room_a: RankedRoom
+    room_b: RankedRoom
 
 
 class SearchResult(BaseModel):
@@ -36,3 +47,4 @@ class SearchResult(BaseModel):
     query_ms: float
     budget_ms: float = 300.0
     within_budget: bool
+    pairs: list[RoomPair] = []

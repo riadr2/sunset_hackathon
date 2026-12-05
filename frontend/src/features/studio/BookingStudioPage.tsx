@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Building2,
@@ -9,14 +10,18 @@ import {
   Clock,
   Folder,
   FolderOpen,
+  Box,
   Layers,
+  LayoutGrid,
   RotateCcw,
   Search,
+  Sparkles,
   UserCheck,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { CampusTwin3D } from "./components/CampusTwin3D";
 import { InlineRoomCard, type CardExpandedMode } from "./components/InlineRoomCard";
 import { api } from "@/shared/lib/api-client";
 import { fmtDateTime } from "@/shared/lib/format";
@@ -25,7 +30,7 @@ import { buildingLabel } from "@/shared/lib/labels";
 import { reservationKeys, roomKeys } from "@/shared/lib/query-keys";
 import { GlassSelect } from "@/shared/ui/GlassSelect";
 import { QRCodeView } from "@/shared/ui/qrcode";
-import { MANAGER_ROLES, type RankedRoom, type Reservation } from "@/shared/types/api";
+import { MANAGER_ROLES, type RankedRoom, type RoomPair, type Reservation } from "@/shared/types/api";
 import { useSession } from "@/stores/session";
 
 type StudioTab = "finder" | "matrix" | "tree" | "my_schedule";
@@ -63,11 +68,61 @@ const USAGE_THEMES: Record<string, { blockStyle: string }> = {
 };
 
 const COPY = {
+  fr: {
+    title: "Réservation & Calendrier",
+    tabFinder: "Réserver une salle",
+    tabMatrix: "Calendrier temps réel",
+    tabTree: "Arborescence Campus",
+    tabMySchedule: "Mon Emploi du temps",
+    needTitle: "Rechercher & Réserver un espace",
+    reserveClass: "Pour un créneau",
+    freeNow: "Libres maintenant",
+    seatsLabel: "Capacité min.",
+    types: [
+      { value: "", label: "Tous les types" },
+      { value: "td_tp", label: "TD / TP (Tous)" },
+      { value: "td", label: "Salle TD" },
+      { value: "tp", label: "Salle TP / Info" },
+      { value: "amphi", label: "Amphithéâtre" },
+      { value: "labo", label: "Laboratoire pédagogique" },
+      { value: "reunion", label: "Salle de réunion" },
+      { value: "visio", label: "Visioconférence" },
+      { value: "sport", label: "Espace sportif" },
+    ],
+    equipments: [
+      { key: "pmr", label: "Accès PMR" },
+      { key: "vp", label: "Vidéoprojecteur" },
+      { key: "tbi", label: "TBI" },
+      { key: "clim", label: "Climatisation" },
+      { key: "reseau", label: "Réseau" },
+      { key: "whiteboard", label: "Tableau blanc" },
+      { key: "chalkboard", label: "Tableau noir" },
+      { key: "gcc", label: "GCC / C" },
+      { key: "python", label: "Python AI" },
+      { key: "cisco", label: "Cisco Packet Tracer" },
+      { key: "linux", label: "Linux Dual-Boot" },
+      { key: "matlab", label: "MATLAB / Simulink" },
+      { key: "autocad", label: "AutoCAD" },
+      { key: "vhdl", label: "VHDL / Vivado" },
+      { key: "postgres", label: "PostgreSQL" },
+    ],
+    allFaculties: "Toutes les facultés",
+    allDepts: "Tous les départements",
+    allBlocs: "Tous les blocs",
+    search: "Code salle ou mot-clé...",
+    matchingRooms: "salle(s) compatible(s)",
+    expandAll: "Tout déplier",
+    collapseAll: "Tout replier",
+    viewMatrix: "Calendrier",
+    lunchRow: "12:30 – 13:00 · Pause",
+    disputeBanner: "Arbitrage prioritaire en attente (RE-04)",
+    approveRelocate: "Valider & Déplacer",
+    rejectRequest: "Refuser",
+  },
   en: {
     title: "Booking Studio",
-    sub: "Reserve a class by date, 1h30 academic period, seats, and equipment — or inspect schedules.",
     tabFinder: "Reserve a Class",
-    tabMatrix: "Availability Matrix",
+    tabMatrix: "Schedules",
     tabTree: "Campus Tree",
     tabMySchedule: "My Schedule",
     needTitle: "Find & Reserve a Space",
@@ -76,6 +131,7 @@ const COPY = {
     seatsLabel: "Minimum seats",
     types: [
       { value: "", label: "Any room type" },
+      { value: "td_tp", label: "TD / TP (All)" },
       { value: "td", label: "TD Classroom" },
       { value: "tp", label: "TP Practical / Computing Lab" },
       { value: "amphi", label: "Lecture Hall (Amphi)" },
@@ -85,11 +141,21 @@ const COPY = {
       { value: "sport", label: "Sports Space" },
     ],
     equipments: [
+      { key: "pmr", label: "PMR Step-Free" },
       { key: "vp", label: "Projector" },
-      { key: "tbi", label: "Smartboard" },
-      { key: "clim", label: "A/C" },
-      { key: "pmr", label: "Step-free" },
-      { key: "reseau", label: "Wi-Fi" },
+      { key: "tbi", label: "Smartboard (TBI)" },
+      { key: "clim", label: "A/C (Clim)" },
+      { key: "reseau", label: "Network / Wi-Fi" },
+      { key: "whiteboard", label: "Whiteboard (Dry-erase)" },
+      { key: "chalkboard", label: "Chalkboard (Blackboard)" },
+      { key: "gcc", label: "GCC / C" },
+      { key: "python", label: "Python AI" },
+      { key: "cisco", label: "Cisco Packet Tracer" },
+      { key: "linux", label: "Linux Dual-Boot" },
+      { key: "matlab", label: "MATLAB / Simulink" },
+      { key: "autocad", label: "AutoCAD" },
+      { key: "vhdl", label: "VHDL / Vivado" },
+      { key: "postgres", label: "PostgreSQL" },
     ],
     allFaculties: "All Faculties",
     allDepts: "All Departments",
@@ -98,7 +164,7 @@ const COPY = {
     matchingRooms: "available matching space(s)",
     expandAll: "Expand all",
     collapseAll: "Collapse all",
-    viewMatrix: "Matrix",
+    viewMatrix: "Schedules",
     lunchRow: "12:30 – 13:00 · Break",
     disputeBanner: "Pending Priority Clash",
     approveRelocate: "Approve & Relocate",
@@ -106,9 +172,8 @@ const COPY = {
   },
   ar: {
     title: "استوديو الحجز والفضاءات",
-    sub: "احجز قاعة حسب التاريخ، الفترة (ساعة ونصف)، المقاعد والتجهيزات — أو تصفح الجداول.",
     tabFinder: "حجز قاعة",
-    tabMatrix: "مصفوفة التوفر",
+    tabMatrix: "الجداول الزمنية",
     tabTree: "شجرة الحرم",
     tabMySchedule: "جدولي",
     needTitle: "البحث وحجز قاعة",
@@ -117,6 +182,7 @@ const COPY = {
     seatsLabel: "الحد الأدنى للمقاعد",
     types: [
       { value: "", label: "كل أنواع القاعات" },
+      { value: "td_tp", label: "أعمال موجهة / تطبيقية (TD/TP)" },
       { value: "td", label: "قاعة أعمال موجهة (TD)" },
       { value: "tp", label: "قاعة أعمال تطبيقية (TP)" },
       { value: "amphi", label: "مدرج محاضرات" },
@@ -126,11 +192,21 @@ const COPY = {
       { value: "sport", label: "فضاء رياضي" },
     ],
     equipments: [
-      { key: "vp", label: "عارض ضوئي" },
-      { key: "tbi", label: "سبورة ذكية" },
-      { key: "clim", label: "مكيف هواء" },
-      { key: "pmr", label: "ولوج سهل" },
-      { key: "reseau", label: "شبكة" },
+      { key: "pmr", label: "ولوج سهل (PMR)" },
+      { key: "vp", label: "عارض ضوئي (Projector)" },
+      { key: "tbi", label: "سبورة ذكية (TBI)" },
+      { key: "clim", label: "تكييف (Clim)" },
+      { key: "reseau", label: "شبكة (Wi-Fi)" },
+      { key: "whiteboard", label: "سبورة بيضاء (أقلام)" },
+      { key: "chalkboard", label: "سبورة طباشير (خضراء/سوداء)" },
+      { key: "gcc", label: "GCC / C" },
+      { key: "python", label: "Python AI" },
+      { key: "cisco", label: "Cisco Packet Tracer" },
+      { key: "linux", label: "Linux Dual-Boot" },
+      { key: "matlab", label: "MATLAB / Simulink" },
+      { key: "autocad", label: "AutoCAD" },
+      { key: "vhdl", label: "VHDL / Vivado" },
+      { key: "postgres", label: "PostgreSQL" },
     ],
     allFaculties: "كل الكليات",
     allDepts: "كل الأقسام",
@@ -139,7 +215,7 @@ const COPY = {
     matchingRooms: "قاعة مطابقة ومتاحة",
     expandAll: "فتح الكل",
     collapseAll: "طي الكل",
-    viewMatrix: "المصفوفة",
+    viewMatrix: "الجداول",
     lunchRow: "12:30 – 13:00 · استراحة",
     disputeBanner: "تعارض أولوية بانتظار القرار",
     approveRelocate: "موافقة ونقل",
@@ -149,9 +225,16 @@ const COPY = {
 
 export default function BookingStudioPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { user, lang } = useSession();
   const t = COPY[lang];
   const isManager = user ? MANAGER_ROLES.includes(user.role) : false;
+
+  const avatarSrc =
+    localStorage.getItem(`ubma_avatar_${user?.login}`) ||
+    `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || "User")}&background=0D9488&color=fff&bold=true`;
+
+  
 
   const [activeTab, setActiveTab] = useState<StudioTab>("finder");
 
@@ -172,7 +255,17 @@ export default function BookingStudioPage() {
   const [selectedBld, setSelectedBld] = useState("");
   const [q, setQ] = useState("");
 
+  const [viewMode, setViewMode] = useState<"grid" | "3d">("grid");
+  const [includeAllFinder, setIncludeAllFinder] = useState(false);
+  const [calendarView, setCalendarView] = useState<"day" | "week" | "month">("day");
+  const [selectedTwinRoom, setSelectedTwinRoom] = useState<RankedRoom | null>(null);
+  const [focusedTwinBuilding, setFocusedTwinBuilding] = useState<string>("");
+  const [visibleLimit, setVisibleLimit] = useState(30);
   const [expandedCard, setExpandedCard] = useState<{ code: string; mode: CardExpandedMode } | null>(null);
+
+  useEffect(() => {
+    setVisibleLimit(30);
+  }, [minSeats, roomType, reqEquip, freeNowOnly, selectedDate, selectedSlot, selectedFaculty, selectedDept, selectedBld, q]);
   const [selectedProgram, setSelectedProgram] = useState("");
   const [hoveredBooking, setHoveredBooking] = useState<Reservation | null>(null);
   const [activeQrRes, setActiveQrRes] = useState<Reservation | null>(null);
@@ -194,6 +287,7 @@ export default function BookingStudioPage() {
       dept: selectedDept,
       bld: selectedBld,
       q,
+      includeAllFinder,
     }),
     queryFn: ({ signal }) =>
       api.search(
@@ -209,32 +303,57 @@ export default function BookingStudioPage() {
           department: selectedDept || undefined,
           building: selectedBld || undefined,
           q: q || undefined,
+          include_all: includeAllFinder ? "true" : undefined,
         },
         signal
       ),
+    placeholderData: keepPreviousData,
   });
 
-  const { data: allRes } = useQuery({
-    queryKey: roomKeys.search({ studioAll: true }),
-    queryFn: ({ signal }) => api.search({ include_all: "true" }, signal),
+  const { data: twinAllRes } = useQuery({
+    queryKey: roomKeys.search({
+      twin: true,
+      date: freeNowOnly ? undefined : selectedDate,
+      time: freeNowOnly ? undefined : selectedSlot,
+    }),
+    queryFn: ({ signal }) =>
+      api.search(
+        {
+          include_all: "true",
+          date_from: freeNowOnly ? undefined : selectedDate,
+          time_from: freeNowOnly ? undefined : selectedSlot,
+        },
+        signal
+      ),
+    enabled: viewMode === "3d",
+    placeholderData: keepPreviousData,
+    staleTime: 20_000,
+  });
+
+  const { data: allRoomsList = [] } = useQuery({
+    queryKey: roomKeys.all,
+    queryFn: () => api.rooms(),
+    staleTime: 5 * 60_000,
   });
 
   const { data: programsData } = useQuery({
     queryKey: ["timetables-programs"],
     queryFn: () => api.timetablesPrograms(),
+    enabled: activeTab === "my_schedule",
   });
 
   const { data: allReservations } = useQuery({
     queryKey: reservationKeys.list({ matrixDate: selectedDate }),
     queryFn: () => api.reservations(),
+    enabled: activeTab === "matrix" || activeTab === "my_schedule" || isManager,
     refetchInterval: 15_000,
   });
 
-  const allRooms = allRes?.data.rooms ?? [];
+  const allRooms = allRoomsList ?? [];
   const reservations = allReservations ?? [];
 
   const finderRooms = useMemo(() => {
-    const list = [...(finderRes?.data.rooms ?? [])].filter((r) => r.status === "disponible");
+    const list = [...(finderRes?.data.rooms ?? [])].filter((r) => includeAllFinder || r.status === "disponible");
     list.sort((a, b) => {
       const ra = a.reclaimable ? 1 : 0;
       const rb = b.reclaimable ? 1 : 0;
@@ -242,7 +361,29 @@ export default function BookingStudioPage() {
       return minSeats > 0 ? a.capacity_nom - b.capacity_nom : 0;
     });
     return list;
-  }, [finderRes, minSeats]);
+  }, [finderRes, minSeats, includeAllFinder]);
+  const matchingCodes = useMemo(() => new Set(finderRooms.map((r) => r.code)), [finderRooms]);
+  const hasFinderFilters =
+    minSeats > 0 ||
+    !!roomType ||
+    reqEquip.length > 0 ||
+    freeNowOnly ||
+    !!selectedFaculty ||
+    !!selectedDept ||
+    !!selectedBld ||
+    !!q.trim();
+  const twinRooms = twinAllRes?.data.rooms ?? allRooms;
+  const twinListRooms = useMemo(() => {
+    if (!focusedTwinBuilding) return finderRooms;
+    const matchedInBld = finderRooms.filter((r) => r.building_code === focusedTwinBuilding);
+    const base = matchedInBld.length > 0
+      ? matchedInBld
+      : twinRooms.filter((r) => r.building_code === focusedTwinBuilding);
+    if (selectedTwinRoom && selectedTwinRoom.building_code === focusedTwinBuilding) {
+      return [selectedTwinRoom, ...base.filter((r) => r.code !== selectedTwinRoom.code)];
+    }
+    return base;
+  }, [focusedTwinBuilding, finderRooms, twinRooms, selectedTwinRoom]);
 
   const facultyOptions = useMemo(() => {
     const set = new Set<string>();
@@ -353,16 +494,26 @@ export default function BookingStudioPage() {
   const roleSchedule = useMemo(() => {
     const active = reservations.filter((r) => ["confirmee", "demandee", "arbitrage"].includes(r.status));
     if (selectedProgram) {
-      return active.filter((r) => r.group_name === selectedProgram.slice(0, 110));
+      return active.filter((r) => r.group_name === selectedProgram);
     }
     if (!user) return [];
     if (user.role === "A1") {
-      return active.filter((r) => r.demandeur === user.login || r.usage === "cours_regulier").slice(0, 18);
+      const targetGroup = user.login.includes(".st")
+        ? "EC Sciences et Technologie · L1 · Section A"
+        : user.login.includes(".arch")
+        ? "Architecture · L3 · Section A"
+        : "Informatique · L2 · Section A";
+      const myGrpTag = user.login.includes(".st") || user.login.includes(".arch") ? "(G01)" : "(G02)";
+      return active.filter(
+        (r) =>
+          r.demandeur === user.login ||
+          (r.group_name === targetGroup && (!r.motive.includes("(G0") || r.motive.includes(myGrpTag)))
+      );
     }
     if (user.role === "A2") {
       return active.filter(
-        (r) => r.demandeur === user.login || r.teacher.toLowerCase().includes("mansouri") || r.department === user.department
-      ).slice(0, 18);
+        (r) => r.demandeur === user.login || r.teacher.toLowerCase().includes("mansouri") || r.teacher.toLowerCase().includes("zermi")
+      );
     }
     if (user.role === "N4") {
       return active.filter((r) => r.demandeur === user.login || r.room_code.startsWith("LAB") || r.room_code === "VIS-MIA").slice(0, 18);
@@ -407,6 +558,48 @@ export default function BookingStudioPage() {
   );
   const priorityDisputes = reservations.filter((r) => r.status === "arbitrage");
 
+  const bookPairMut = useMutation({
+    mutationFn: async (pair: RoomPair) => {
+      const dStr = freeNowOnly ? new Date().toISOString().slice(0, 10) : selectedDate;
+      const tStr = freeNowOnly ? "09:30" : selectedSlot;
+      const startIso = new Date(`${dStr}T${tStr}:00Z`).toISOString();
+      const endIso = new Date(new Date(`${dStr}T${tStr}:00Z`).getTime() + 90 * 60_000).toISOString();
+      const halfA = Math.min(pair.room_a.capacity_max, Math.ceil((minSeats || 60) / 2));
+      const halfB = Math.min(pair.room_b.capacity_max, Math.max(1, (minSeats || 60) - halfA));
+      await api.createReservation({
+        room_code: pair.room_a.code,
+        starts_at: startIso,
+        ends_at: endIso,
+        usage: forUsage,
+        effectif: halfA,
+        motive: `Split Session (1/2) · ${pair.room_a.code}+${pair.room_b.code}`,
+        group_name: "Split Group A",
+        teacher: user?.name || "",
+      });
+      await api.createReservation({
+        room_code: pair.room_b.code,
+        starts_at: startIso,
+        ends_at: endIso,
+        usage: forUsage,
+        effectif: halfB,
+        motive: `Split Session (2/2) · ${pair.room_a.code}+${pair.room_b.code}`,
+        group_name: "Split Group B",
+        teacher: user?.name || "",
+      });
+      return pair;
+    },
+    onSuccess: (pair) => {
+      toast.success(
+        lang === "ar"
+          ? `تم حجز القاعتين المتجاورتين ${pair.room_a.code} + ${pair.room_b.code}`
+          : `Booked adjacent pair ${pair.room_a.code} + ${pair.room_b.code}!`
+      );
+      void qc.invalidateQueries({ queryKey: reservationKeys.all });
+      void qc.invalidateQueries({ queryKey: roomKeys.all });
+    },
+    onError: (err: any) => toast.error(err?.detail?.message || "Could not book pair"),
+  });
+
   const decideDisputeMut = useMutation({
     mutationFn: (p: { id: number; decision: string; motif: string }) =>
       api.decideReservation(p.id, p.decision, p.motif),
@@ -425,7 +618,17 @@ export default function BookingStudioPage() {
   };
 
   const toggleEquip = (k: string) =>
-    setReqEquip((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
+    setReqEquip((prev) => {
+      if (k === "whiteboard") {
+        const next = prev.filter((x) => x !== "chalkboard");
+        return next.includes("whiteboard") ? next.filter((x) => x !== "whiteboard") : [...next, "whiteboard"];
+      }
+      if (k === "chalkboard") {
+        const next = prev.filter((x) => x !== "whiteboard");
+        return next.includes("chalkboard") ? next.filter((x) => x !== "chalkboard") : [...next, "chalkboard"];
+      }
+      return prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k];
+    });
 
   const resetFinder = () => {
     setMinSeats(0);
@@ -444,7 +647,6 @@ export default function BookingStudioPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{t.title}</h1>
-          <p className="text-xs text-white/70">{t.sub}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-white/25 bg-white/[0.12] p-1 shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] backdrop-blur-2xl text-xs">
@@ -716,20 +918,190 @@ export default function BookingStudioPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between px-1 text-xs text-white/75">
-            <span>
-              <strong className="font-mono text-white">{finderRooms.length}</strong> {t.matchingRooms}
-              {finderLoading && " · ..."}
-            </span>
-            {!freeNowOnly && (
-              <span className="font-mono text-[11px] text-teal-200">
-                {selectedDate} · {ALL_SLOTS.find((s) => s.start === selectedSlot)?.label}
-              </span>
-            )}
-          </div>
+          <div className="flex flex-wrap min-h-7 items-center justify-between gap-2 px-1 text-xs text-white/75">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {finderRes ? (
+                <span>
+                  <strong className="font-mono text-white">{finderRooms.length}</strong> {t.matchingRooms}
+                </span>
+              ) : (
+                <span className="inline-block h-4 w-36 rounded-md bg-white/10 animate-pulse" />
+              )}
+            </div>
 
-          <div className="space-y-2.5">
-            {finderRooms.slice(0, 30).map((room) => (
+            <div className="flex flex-wrap items-center gap-2.5">
+              {!freeNowOnly && (
+                <span className="font-mono text-[11px] text-teal-200 hidden sm:inline">
+                  {selectedDate} · {ALL_SLOTS.find((s) => s.start === selectedSlot)?.label}
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIncludeAllFinder((v) => !v)}
+                className={`rounded-xl border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  includeAllFinder
+                    ? "border-amber-300/50 bg-amber-400/20 text-amber-100 font-semibold"
+                    : "border-white/20 bg-white/[0.06] text-white/75 hover:text-white"
+                }`}
+              >
+                {lang === "fr" ? "Inclure occupées" : lang === "ar" ? "إظهار المشغولة" : "Include occupied"}
+              </button>
+              <div className="flex items-center rounded-xl border border-white/20 bg-white/[0.08] p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("grid")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                    viewMode === "grid" ? "bg-white text-[#0B141A] font-semibold" : "text-white/75 hover:text-white"
+                  }`}
+                >
+                  <LayoutGrid className="size-3.5" />
+                  <span>{lang === "ar" ? "قائمة ذكية" : "Smart Grid"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("3d")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                    viewMode === "3d" ? "bg-white text-[#0B141A] font-semibold" : "text-white/75 hover:text-white"
+                  }`}
+                >
+                  <Box className="size-3.5" />
+                  <span>{lang === "ar" ? "توأم 3D" : "3D Campus Twin"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          {/* Smart Adjacent Room Pairing Banner when no/few single rooms fit */}
+          {(finderRes?.data.pairs?.length ?? 0) > 0 && (
+            <div className="rounded-2xl border border-teal-300/40 bg-teal-400/[0.14] p-4 backdrop-blur-2xl space-y-2.5 text-xs">
+              <div className="flex items-center gap-2 font-semibold text-teal-100">
+                <Sparkles className="size-4 text-teal-300 shrink-0" />
+                <span>
+                  {finderRooms.length === 0
+                    ? lang === "ar"
+                      ? "لا توجد قاعة منفردة متاحة — اقتراح دمج قاعتين متجاورتين في نفس الطابق:"
+                      : "No single room available — Smart Adjacent Twin Room Pairing:"
+                    : lang === "ar"
+                    ? "بديل ذكي · قاعتان متجاورتان في نفس الطابق:"
+                    : "Smart Adjacent Twin Room Alternatives (Same Floor):"}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {finderRes?.data.pairs?.map((pair, idx) => (
+                  <div
+                    key={idx}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/20 bg-black/25 px-3.5 py-2.5"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2 font-mono font-bold text-white">
+                        <span className="text-teal-200">{pair.room_a.code}</span>
+                        <span className="text-white/50">({pair.room_a.capacity_nom})</span>
+                        <span>+</span>
+                        <span className="text-teal-200">{pair.room_b.code}</span>
+                        <span className="text-white/50">({pair.room_b.capacity_nom})</span>
+                        <span className="rounded-full bg-emerald-500/25 px-2 py-0.5 text-[10px] text-emerald-200">
+                          = {pair.combined_capacity} seats
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-white/70">
+                        {pair.building_code} · {pair.floor_label} · {lang === "ar" ? "أبواب متجاورة متاحة لنفس الفترة" : "Adjacent doors, both free in selected slot"}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={bookPairMut.isPending}
+                      onClick={() => bookPairMut.mutate(pair)}
+                      className="rounded-xl bg-white px-3.5 py-1.5 font-semibold text-[#0B141A] hover:bg-slate-200 disabled:opacity-50"
+                    >
+                      {lang === "ar" ? "حجز القاعتين معاً" : "Book Both Rooms"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {viewMode === "3d" ? (
+            <div className="space-y-3">
+              <CampusTwin3D
+                rooms={twinRooms}
+                matchingCodes={matchingCodes}
+                hasActiveFilters={hasFinderFilters}
+                selectedCode={selectedTwinRoom?.code ?? null}
+                onSelectRoom={(rm) => {
+                  setSelectedTwinRoom(rm);
+                  setFocusedTwinBuilding(rm.building_code);
+                  setExpandedCard({ code: rm.code, mode: "inspect" });
+                }}
+                onSelectBuilding={(bCode) => {
+                  setFocusedTwinBuilding(bCode);
+                  setSelectedTwinRoom(null);
+                  setExpandedCard(null);
+                }}
+                lang={lang}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-white/80">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono font-bold text-teal-200">
+                    {focusedTwinBuilding
+                      ? `${focusedTwinBuilding} · ${buildingLabel(focusedTwinBuilding, lang)}`
+                      : lang === "ar"
+                      ? "جميع القاعات المطابقة في الحرم"
+                      : "All matching campus spaces"}
+                  </span>
+                  <span className="rounded-full bg-white/15 px-2 py-0.5 font-mono text-[10px] text-white">
+                    {twinListRooms.length}
+                  </span>
+                </div>
+
+                {focusedTwinBuilding && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFocusedTwinBuilding("");
+                      setSelectedTwinRoom(null);
+                      setExpandedCard(null);
+                    }}
+                    className="rounded-lg border border-white/20 bg-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/15"
+                  >
+                    {lang === "ar" ? "عرض كل المباني ×" : "Show all buildings ×"}
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-2.5">
+                {twinListRooms.slice(0, focusedTwinBuilding ? twinListRooms.length : 12).map((room) => (
+                  <InlineRoomCard
+                    key={room.code}
+                    room={room}
+                    expandedMode={expandedCard?.code === room.code ? expandedCard.mode : null}
+                    onToggleMode={(mode) => {
+                      setExpandedCard(mode ? { code: room.code, mode } : null);
+                      if (mode) setSelectedTwinRoom(room);
+                    }}
+                    initialDate={selectedDate}
+                    initialTime={freeNowOnly ? "09:30" : selectedSlot}
+                    initialUsage={forUsage}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+<div className="space-y-2.5">
+            {!finderRes && finderLoading && (
+              <div className="space-y-2.5">
+                {[1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="h-20 animate-pulse rounded-2xl border border-white/10 bg-white/[0.05] p-4 backdrop-blur-xl"
+                  />
+                ))}
+              </div>
+            )}
+            {finderRooms.slice(0, visibleLimit).map((room) => (
               <InlineRoomCard
                 key={room.code}
                 room={room}
@@ -741,6 +1113,29 @@ export default function BookingStudioPage() {
               />
             ))}
           </div>
+
+          {finderRooms.length > visibleLimit && (
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((n) => n + 50)}
+                className="rounded-xl border border-white/25 bg-white/[0.12] px-4 py-2 font-semibold text-white hover:bg-white/20 transition-colors"
+              >
+                {lang === "ar"
+                  ? `عرض 50 إضافية (${finderRooms.length - visibleLimit} متبقية)`
+                  : `Show 50 more (${finderRooms.length - visibleLimit} remaining)`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisibleLimit(finderRooms.length)}
+                className="rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2 font-medium text-white/80 hover:bg-white/15 hover:text-white transition-colors"
+              >
+                {lang === "ar" ? `عرض الكل (${finderRooms.length})` : `Show all (${finderRooms.length})`}
+              </button>
+            </div>
+          )}
+            </>
+          )}
         </div>
       )}
 
@@ -771,10 +1166,30 @@ export default function BookingStudioPage() {
               <GlassSelect className="w-48" value={selectedBld} onChange={setSelectedBld} options={blocOptions} />
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex rounded-xl border border-white/20 bg-black/25 p-0.5 text-[11px]">
+                {(
+                  [
+                    ["day", lang === "fr" ? "Jour" : lang === "ar" ? "يوم" : "Day"],
+                    ["week", lang === "fr" ? "Semaine" : lang === "ar" ? "أسبوع" : "Week"],
+                    ["month", lang === "fr" ? "Mois" : lang === "ar" ? "شهر" : "Month"],
+                  ] as const
+                ).map(([v, lbl]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setCalendarView(v)}
+                    className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                      calendarView === v ? "bg-white text-[#0B141A] font-semibold" : "text-white/75 hover:text-white"
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
-                onClick={() => shiftDay(-1)}
+                onClick={() => shiftDay(calendarView === "month" ? -30 : calendarView === "week" ? -7 : -1)}
                 className="rounded-xl border border-white/20 bg-white/[0.08] p-1.5 text-white hover:bg-white/15"
               >
                 <ChevronLeft className="size-4" />
@@ -787,7 +1202,7 @@ export default function BookingStudioPage() {
               />
               <button
                 type="button"
-                onClick={() => shiftDay(1)}
+                onClick={() => shiftDay(calendarView === "month" ? 30 : calendarView === "week" ? 7 : 1)}
                 className="rounded-xl border border-white/20 bg-white/[0.08] p-1.5 text-white hover:bg-white/15"
               >
                 <ChevronRight className="size-4" />
@@ -819,7 +1234,7 @@ export default function BookingStudioPage() {
                 </span>
               )}
             </div>
-            <div className="min-w-[960px] grid grid-cols-[140px_repeat(3,minmax(0,1fr))_26px_repeat(3,minmax(0,1fr))] gap-1.5 font-mono text-[11px] text-white/85 items-center">
+            <div dir="ltr" className="min-w-[960px] grid grid-cols-[140px_repeat(3,minmax(0,1fr))_26px_repeat(3,minmax(0,1fr))] gap-1.5 font-mono text-[11px] text-white/85 items-center">
               <div className="font-semibold text-white">Room</div>
               {MORNING_SLOTS.map((slot) => (
                 <div key={slot.start} className="text-center font-semibold">
@@ -837,7 +1252,95 @@ export default function BookingStudioPage() {
             </div>
           </div>
 
+          {/* CA-04 Visible Legend by Usage Type & Status */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/20 bg-white/[0.10] px-4 py-2.5 text-[11px] text-white/85 backdrop-blur-2xl">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-semibold text-white">{lang === "fr" ? "Usages :" : lang === "ar" ? "الاستخدام :" : "Usage:"}</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-emerald-400" /> {lang === "fr" ? "Cours régulier" : "Regular Class"}</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-rose-400" /> {lang === "fr" ? "Examen" : "Exam"}</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-sky-400" /> {lang === "fr" ? "Événement" : "Event"}</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-amber-400" /> {lang === "fr" ? "Réunion" : "Meeting"}</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-teal-300" /> {lang === "fr" ? "Usage libre" : "Open Use"}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 font-mono text-[10px]">
+              <span className="inline-flex items-center gap-1"><span className="inline-block w-3 h-2.5 rounded-xs border border-white bg-white/25" /> {lang === "fr" ? "Confirmée" : "Confirmed"}</span>
+              <span className="inline-flex items-center gap-1"><span className="inline-block w-3 h-2.5 rounded-xs border border-dashed border-white bg-white/10" /> {lang === "fr" ? "Demandée" : "Pending"}</span>
+              <span className="inline-flex items-center gap-1"><span className="inline-block w-3 h-2.5 rounded-xs ring-1 ring-amber-300 bg-amber-500/30" /> Arbitrage</span>
+              <span className="inline-flex items-center gap-1"><span className="inline-block w-3 h-2.5 rounded-xs bg-rose-500/40" /> Maintenance</span>
+            </div>
+          </div>
+
+          {calendarView !== "day" && (() => {
+            const scopedCodes = new Set(scopedRooms.map((r) => r.code));
+            const calBookings = reservations.filter(
+              (r) =>
+                ["confirmee", "demandee", "arbitrage"].includes(r.status) &&
+                scopedCodes.has(r.room_code)
+            );
+            const anchor = new Date(selectedDate);
+            const calDays: Date[] = [];
+            if (calendarView === "week") {
+              const sun = new Date(anchor);
+              sun.setDate(anchor.getDate() - anchor.getDay());
+              for (let i = 0; i < 6; i++) {
+                const d = new Date(sun);
+                d.setDate(sun.getDate() + i);
+                calDays.push(d);
+              }
+            } else {
+              const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+              for (let i = 0; i < 35; i++) {
+                calDays.push(new Date(first.getFullYear(), first.getMonth(), first.getDate() + i));
+              }
+            }
+            return (
+              <div className={`grid gap-2.5 ${calendarView === "week" ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-6" : "grid-cols-2 sm:grid-cols-4 xl:grid-cols-7"}`}>
+                {calDays.map((d, idx) => {
+                  const iso = d.toISOString().slice(0, 10);
+                  const rows = calBookings.filter((r) => r.starts_at.slice(0, 10) === iso);
+                  const inMonth = calendarView === "week" || d.getMonth() === anchor.getMonth();
+                  return (
+                    <div
+                      key={idx}
+                      className={`min-h-28 rounded-2xl border border-white/20 bg-white/[0.10] p-2.5 backdrop-blur-2xl ${inMonth ? "" : "opacity-45"}`}
+                    >
+                      <div className="mb-2 flex items-center justify-between border-b border-white/12 pb-1 text-[11px]">
+                        <span className="font-semibold text-white/75 uppercase">
+                          {d.toLocaleDateString(lang === "ar" ? "ar-DZ" : lang === "fr" ? "fr-FR" : "en-US", { weekday: "short" })}
+                        </span>
+                        <span className="font-mono font-bold text-white">{d.getDate()}</span>
+                      </div>
+                      <div className="space-y-1">
+                        {rows.slice(0, calendarView === "month" ? 3 : 8).map((r) => {
+                          const theme = USAGE_THEMES[r.usage] || USAGE_THEMES.cours_regulier;
+                          return (
+                            <button
+                              key={r.id}
+                              type="button"
+                              onClick={() => setActiveQrRes(r)}
+                              className={`w-full rounded-lg px-2 py-1 text-start text-[10px] transition-all ${theme.blockStyle} ${r.status === "demandee" ? "border-dashed opacity-85" : r.status === "arbitrage" ? "ring-1 ring-amber-300" : ""}`}
+                            >
+                              <div className="flex justify-between font-mono font-bold">
+                                <span>{r.starts_at.slice(11, 16)}</span>
+                                <span>{r.room_code}</span>
+                              </div>
+                              <p className="truncate">{r.motive}</p>
+                            </button>
+                          );
+                        })}
+                        {rows.length > (calendarView === "month" ? 3 : 8) && (
+                          <p className="font-mono text-[10px] text-teal-200">+{rows.length - (calendarView === "month" ? 3 : 8)} autres</p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+
           {/* Per-Bloc Frosted Cards (prevents Safari >8192px backdrop-blur GPU drop!) */}
+          {calendarView === "day" && (
           <div className="space-y-3">
             {matrixGroups.map((grp, gIdx) => {
               const mKey = `mat:${grp.key}`;
@@ -891,7 +1394,8 @@ export default function BookingStudioPage() {
                                 key={slot.start}
                                 onMouseEnter={() => setHoveredBooking(booking)}
                                 onMouseLeave={() => setHoveredBooking((cur) => (cur?.id === booking.id ? null : cur))}
-                                className={`h-10 rounded-lg px-2 py-1.5 text-[11px] cursor-default transition-all overflow-hidden flex items-center ${theme.blockStyle}`}
+                                onClick={() => setActiveQrRes(booking)}
+                                className={`h-10 rounded-lg px-2 py-1.5 text-[11px] cursor-pointer transition-all overflow-hidden flex items-center justify-between gap-1 ${theme.blockStyle} ${booking.status === "demandee" ? "border-dashed opacity-85" : booking.status === "arbitrage" ? "ring-1 ring-amber-300" : ""}`}
                               >
                                 <span className="font-medium truncate leading-tight w-full">{booking.motive}</span>
                               </div>
@@ -914,7 +1418,7 @@ export default function BookingStudioPage() {
 
                         return (
                           <div key={room.code}>
-                            <div className="grid grid-cols-[140px_repeat(3,minmax(0,1fr))_26px_repeat(3,minmax(0,1fr))] gap-1.5 py-2 items-center">
+                            <div dir="ltr" className="grid grid-cols-[140px_repeat(3,minmax(0,1fr))_26px_repeat(3,minmax(0,1fr))] gap-1.5 py-2 items-center">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -951,6 +1455,7 @@ export default function BookingStudioPage() {
               );
             })}
           </div>
+          )}
         </div>
       )}
 
@@ -1097,10 +1602,19 @@ export default function BookingStudioPage() {
       {/* ================= TAB 4: ROLE PROFILE & WEEKLY GRID (ONLY WEEKLY GRID) ================= */}
       {activeTab === "my_schedule" && user && (
         <div className="space-y-4 animate-tab-enter">
-          <div className="flex items-center gap-4 rounded-2xl border border-white/25 bg-white/[0.14] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.32)] backdrop-blur-2xl">
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 font-mono text-base font-bold text-teal-200">
-              {user.role}
-            </div>
+          <div className="relative z-30 flex items-center gap-4 rounded-2xl border border-white/25 bg-white/[0.14] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.32)] backdrop-blur-2xl">
+            <button
+              type="button"
+              onClick={() => navigate("/profile")}
+              title={lang === "ar" ? "عرض الملف الشخصي" : "View Profile"}
+              className="group relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/25 bg-white/15 shadow-sm transition-all hover:border-teal-300 hover:ring-2 hover:ring-teal-300/40"
+            >
+              <img
+                src={avatarSrc}
+                alt={user.name}
+                className="h-full w-full object-cover transition-transform group-hover:scale-105"
+              />
+            </button>
             <div className="flex flex-1 flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
                 <h2 className="text-base sm:text-lg font-semibold text-white">{user.name}</h2>
@@ -1227,27 +1741,98 @@ export default function BookingStudioPage() {
       )}
 
       {activeQrRes && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" onClick={() => setActiveQrRes(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" onClick={() => setActiveQrRes(null)}>
           <div
-            className="w-full max-w-sm rounded-2xl border border-white/25 bg-black/70 p-6 text-center text-white shadow-2xl backdrop-blur-2xl space-y-4"
+            className="w-full max-w-md rounded-2xl border border-white/25 bg-[#0C1520]/90 p-6 text-white shadow-2xl backdrop-blur-2xl space-y-4 text-xs"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="rounded-xl bg-white p-3 mx-auto inline-block">
-              <QRCodeView value={`${window.location.origin}/verify/${activeQrRes.qr_token}`} size={164} />
+            <div className="flex items-start justify-between border-b border-white/15 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-white">
+                  #{activeQrRes.id} · {activeQrRes.room_code} ({activeQrRes.status})
+                </h3>
+                <p className="text-white/75 mt-0.5">{activeQrRes.motive}</p>
+                <p className="font-mono text-[11px] text-teal-200 mt-0.5">
+                  {fmtDateTime(activeQrRes.starts_at)} &rarr; {activeQrRes.ends_at.slice(11, 16)}
+                </p>
+              </div>
+              <button type="button" onClick={() => setActiveQrRes(null)} className="text-white/70 hover:text-white">
+                ✕
+              </button>
             </div>
-            <div>
-              <p className="font-mono text-sm font-bold">{activeQrRes.qr_token}</p>
-              <p className="text-xs text-white/70">
-                {activeQrRes.room_code} · {fmtDateTime(activeQrRes.starts_at)}
-              </p>
+
+            {activeQrRes.workflow_timeline?.length > 0 && (
+              <div className="rounded-xl border border-white/15 bg-black/25 p-3 space-y-1.5">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-teal-200">
+                  {lang === "fr" ? "Workflow W1 horodaté" : "Workflow W1 Timeline"}
+                </p>
+                <div className="space-y-1 border-s-2 border-white/20 ps-3">
+                  {activeQrRes.workflow_timeline.map((st, idx) => (
+                    <div key={idx} className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className={st.done ? "font-medium text-emerald-200" : "text-white/65"}>
+                        {st.done ? "✓ " : "○ "}
+                        {st.step}
+                      </span>
+                      <span className="font-mono text-[10px] text-white/70">
+                        {st.at ? fmtDateTime(st.at) : "—"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center gap-4 rounded-xl border border-white/15 bg-white/[0.06] p-3">
+              <div className="rounded-lg bg-white p-1.5 shrink-0">
+                <QRCodeView value={`${window.location.origin}/verify/${activeQrRes.qr_token}`} size={86} />
+              </div>
+              <div className="space-y-1">
+                <p className="font-mono text-xs font-bold">{activeQrRes.qr_token}</p>
+                <p className="text-[11px] text-white/70">{activeQrRes.demandeur}</p>
+                <a
+                  href={`/verify/${activeQrRes.qr_token}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block text-teal-300 hover:underline font-medium"
+                >
+                  {lang === "fr" ? "Vérifier le pass QR" : "Verify QR pass"} &rarr;
+                </a>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setActiveQrRes(null)}
-              className="w-full rounded-lg bg-white py-2 text-xs font-bold text-[#0B141A]"
-            >
-              Close
-            </button>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              {isManager && (activeQrRes.status === "demandee" || activeQrRes.status === "arbitrage") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    decideDisputeMut.mutate({ id: activeQrRes.id, decision: "confirmee", motif: "Validée depuis calendrier" });
+                    setActiveQrRes(null);
+                  }}
+                  className="rounded-lg bg-emerald-400 px-3.5 py-2 font-bold text-[#0B141A]"
+                >
+                  {lang === "fr" ? "Confirmer" : "Confirm"}
+                </button>
+              )}
+              {user?.login === activeQrRes.demandeur && activeQrRes.status !== "annulee" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    decideDisputeMut.mutate({ id: activeQrRes.id, decision: "annulee", motif: "Annulée par demandeur" });
+                    setActiveQrRes(null);
+                  }}
+                  className="rounded-lg border border-rose-300/35 bg-rose-500/20 px-3.5 py-2 font-semibold text-rose-100"
+                >
+                  {lang === "fr" ? "Annuler" : "Cancel"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveQrRes(null)}
+                className="rounded-lg bg-white px-4 py-2 font-bold text-[#0B141A]"
+              >
+                {lang === "fr" ? "Fermer" : "Close"}
+              </button>
+            </div>
           </div>
         </div>
       )}

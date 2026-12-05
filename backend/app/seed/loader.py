@@ -21,6 +21,10 @@ from app.models import (
     DemoUser,
     ExamProposal,
     FacilityAsset,
+    RoomEquipmentState,
+    StoredAsset,
+    BlockUtilityOutage,
+    CampusCamera,
     AfterHoursPass,
     GearCustody,
     BenchBooking,
@@ -41,6 +45,7 @@ from app.seed.ubma_master import (
     REAL_MODULES,
     SIDI_AMAR_UNITS,
     TIME_SLOTS_2026,
+    UNIFIED_CURRICULUM,
     VERIFIED_TEACHERS,
     build_verified_rooms,
 )
@@ -63,6 +68,11 @@ ROLE_POWERS = {
     Role.N2: "Arbitre les conflits inter-départements, gère la faculté",
     Role.N3: "Paramètre les règles de priorité, vue globale et registre central",
     Role.N4: "Consulte et réserve pour son laboratoire (accès partiel)",
+    Role.W1: "Signale et traite les pannes terrain, utilités blocs et caméras",
+    Role.FLIB: "Gère le patrimoine, salles de lecture et équipements de la Bibliothèque",
+    Role.FSPO: "Gère le complexe sportif, stade, terrains et équipements sportifs",
+    Role.FRES: "Gère les espaces et équipements du Restaurant Universitaire",
+    Role.SUP: "Super compte démo : accès complet à toutes les pages, actions et Demo Lab",
 }
 
 
@@ -88,6 +98,10 @@ def seed_all(db: Session) -> dict:
         DemoUser,
     ExamProposal,
     FacilityAsset,
+    RoomEquipmentState,
+    StoredAsset,
+    BlockUtilityOutage,
+    CampusCamera,
     AfterHoursPass,
     GearCustody,
     BenchBooking,
@@ -96,7 +110,7 @@ def seed_all(db: Session) -> dict:
     LostItem,
     ):
         db.execute(model.__table__.delete())
-    db.commit()
+    db.flush()
 
     if db.bind and db.bind.dialect.name == "postgresql":
         db.execute(text("ALTER SEQUENCE reservations_id_seq RESTART WITH 1;"))
@@ -130,6 +144,36 @@ def seed_all(db: Session) -> dict:
 
     for code, typ, bld, bloc, fac, floor, dept, cap_nom, eq in rooms_data:
         cap_max = int(cap_nom * 1.15)
+
+        # Strict mutual exclusivity: A room has EITHER Whiteboard OR Chalkboard, NEVER both
+        is_whiteboard = (
+            typ in ("tp", "labo", "reunion", "visio")
+            or bld in ("BLOC-ELN", "BLOC-GP")
+            or code.startswith(("AUDIT-", "INFO-", "TP-", "GP-MIC-", "LAB-", "LABO-"))
+        )
+        has_whiteboard = bool(is_whiteboard)
+        has_chalkboard = not has_whiteboard
+
+        has_vp = (
+            typ in ("amphi", "visio", "reunion")
+            or bld in ("BLOC-ELN", "BLOC-GP")
+            or code.startswith(("INFO-", "TP-MI-", "GP-MIC-", "LABO-L", "ARCH-S", "AG-B-1", "H1", "J1", "J2", "LAB-01", "LAB-02", "LAB-03", "LAB-04"))
+        )
+
+        # Installed software stacks on CS TP / Engineering / Research labs (NetLab touch)
+        if code.startswith(("INFO-", "TP-MI-")):
+            sw_tags = "GCC / C, Python AI, Linux Dual-Boot, PostgreSQL"
+        elif code.startswith(("LABO-LRI", "LABO-LABGED", "LABO-LRS", "LABO-LISCO")):
+            sw_tags = "Python AI / PyTorch, CUDA, Cisco Packet Tracer, Linux"
+        elif code.startswith(("LABO-LASE", "LAB-01", "LAB-02", "LAB-03", "LAB-04")) or bld == "BLOC-ELN":
+            sw_tags = "MATLAB / Simulink, VHDL / Vivado, Proteus, Arduino"
+        elif code.startswith(("GP-MIC-", "ARCH-S", "LABO-GC", "LABO-MDS", "LABO-MDC")):
+            sw_tags = "AutoCAD, MATLAB, RDM6 / Structural"
+        elif typ in ("tp", "labo"):
+            sw_tags = "Linux Workstation, MATLAB, Office Suite"
+        else:
+            sw_tags = ""
+
         db.add(
             Room(
                 code=code,
@@ -142,12 +186,15 @@ def seed_all(db: Session) -> dict:
                 floor=floor,
                 capacity_nom=cap_nom,
                 capacity_max=cap_max,
-                equip_vp=bool(eq[0]),
+                equip_vp=has_vp,
+                equip_whiteboard=has_whiteboard,
+                equip_chalkboard=has_chalkboard,
                 equip_tbi=bool(eq[1]),
                 equip_clim=bool(eq[2]),
                 equip_pmr=bool(eq[3]),
                 equip_reseau=bool(eq[4]),
                 equip_securite=True,
+                software_tags=sw_tags,
                 department=dept,
                 manager=rng.choice(mgrs),
                 status="maintenance" if code in maint_rooms else "disponible",
@@ -157,21 +204,79 @@ def seed_all(db: Session) -> dict:
         )
     db.flush()
 
-    # 3. Priority rules & 7 Demo users (Law 18-07 synthetic student demo; real N3 TOTP)
+    # 3. Priority rules & Rich Institutional Accounts (7 core + Worker + Library/Sports/Resto + Majors)
     for utype, label, rank, auto in PRIORITY_DEFAULTS:
         db.add(PriorityRule(usage_type=utype, label=label, rank=rank, auto_confirm=auto))
 
     pw_hash = hash_password("sunset-demo")
     n3_recovery = [sha256_hex(f"SUNSET-R13-{i:04d}") for i in range(1, 9)]
-    for role, (login, name, dept) in DEMO_ROLE_DEFAULTS.items():
-        is_n3 = role == Role.N3
+
+    rich_profiles = [
+        ("A1", "etudiant@univ-annaba.dz", "Y. Meziane (Étudiant L2)", "Informatique",
+         "202436019842", "Étudiant L2 Licence Informatique · Section A · G02", "+213 551 24 88 10",
+         "Pôle Sidi Amar · Bloc B / INFO", "Étudiant en 2e année Licence Informatique, délégué du Groupe 02.",
+         ["Algorithmique & Structures 3", "Bases de Données", "Théorie des Graphes", "Systèmes d'Information", "Logique Mathématique"]),
+        ("A2", "mansouri@univ-annaba.dz", "Dr. F. Mansouri (Enseignant)", "Informatique",
+         "ENS-UBMA-0412", "Maître de Conférences A (MCA) · Génie Logiciel & BDD", "+213 38 45 21 10",
+         "Bloc ELN · Bureau 14", "Enseignant-chercheur au département d'Informatique, responsable de module BDD et TP Systèmes.",
+         ["TP Bases de Données", "Génie Logiciel Avancé", "Administration Bases de Données"]),
+        ("A3", "benali@univ-annaba.dz", "Mme L. Benali (Personnel ATS)", "Faculté de Technologie",
+         "ATS-UBMA-0188", "Ingénieur d'État · Gestionnaire Patrimoine & Salles", "+213 38 45 20 04",
+         "Administration FT · Bureau R02", "Responsable de la planification des salles, validation des réservations et suivi maintenance FT.",
+         ["Gestion Patrimoine", "Arbitrage Salles", "Suivi Maintenance"]),
+        ("N1", "deptinfo@univ-annaba.dz", "Chef Département Info", "Informatique",
+         "CHEF-INFO-009", "Chef de Département Informatique · Faculté de Technologie", "+213 38 45 22 00",
+         "Département Informatique · Bureau 01", "Coordination pédagogique L1–M2 Informatique, validation des emplois du temps et examens.",
+         ["Emplois du temps L1–M2", "Soutenances Master", "Allocation Labos INFO"]),
+        ("N2", "doyen@univ-annaba.dz", "Doyen Faculté de Technologie", "Faculté de Technologie",
+         "DOYEN-FT-002", "Doyen de la Faculté de Technologie · UBMA", "+213 38 45 19 00",
+         "Décanat FT · Pôle Sidi Amar", "Arbitrage inter-départements (11 départements) et pilotage des infrastructures technologiques.",
+         ["Arbitrage Inter-Départements", "Planification Amphithéâtres"]),
+        ("N3", "rectorat@univ-annaba.dz", "Rectorat — Patrimoine Central", "Rectorat UBMA",
+         "RECT-UBMA-001", "Vice-Recteur Chargé du Développement & Prospective", "+213 38 45 10 00",
+         "Tour Rectorat · 5e Étage", "Gouvernance globale du patrimoine UBMA Sidi Amar, règles de priorité et audits annuels.",
+         ["Registre Central UBMA", "Audit & Rapports Annuels", "Règles de Priorité"]),
+        ("N4", "labo@univ-annaba.dz", "Dr. K. Amrani (Dir. Labo LRI)", "Informatique",
+         "LAB-LRI-021", "Directeur du Laboratoire LRI (IA & Vision)", "+213 38 45 24 30",
+         "Pavillon Labos Recherche · LABO-LRI", "Pilotage des bancs de calcul GPU, clusters IA et séminaires doctoraux.",
+         ["GPU Cluster Node", "Séminaires LRI", "Vision Artificielle"]),
+        ("W1", "worker@univ-annaba.dz", "K. Benaissa (Agent Maintenance)", "Service Technique Sidi Amar",
+         "TEC-UBMA-0304", "Technicien Supérieur Électrotechnique & CVC", "+213 661 82 40 19",
+         "Atelier Technique Central · Pôle Sidi Amar", "Intervention terrain : climatisation, plomberie/eau, électricité, vidéoprojecteurs et caméras.",
+         ["Maintenance CVC & Eau", "Dépannage VP / Réseau", "Inspection Caméras"]),
+        ("FLIB", "bib@univ-annaba.dz", "S. Boumediene (Dir. Bibliothèque)", "Bibliothèque Centrale Sidi Amar",
+         "BIB-UBMA-0045", "Conservateur en Chef · Bibliothèque Centrale 19 Mai", "+213 38 45 31 12",
+         "Bibliothèque 19 Mai · Bureau Direction", "Gestion des salles de lecture, archives, portiques RFID et équipements numériques.",
+         ["Grandes Salles de Lecture", "Salle Visio BU", "Archives & Rayonnages"]),
+        ("FSPO", "stade@univ-annaba.dz", "R. Ziani (Dir. Complexe Sportif)", "Activités Sportives Sidi Amar",
+         "SPO-UBMA-0061", "Chef de Service Sport & Infrastructures", "+213 38 45 34 08",
+         "Salle Omnisports Sidi Amar · Bureau 02", "Supervision du stade, piste d'athlétisme, terrains extérieurs, tribunes et tournois.",
+         ["Salle Omnisports", "Stade & Piste", "Terrains Extérieurs"]),
+        ("FRES", "resto@univ-annaba.dz", "N. Khelifi (Dir. Restaurant Univ.)", "Services Centraux",
+         "RES-UBMA-0077", "Gestionnaire Restaurant Universitaire Sidi Amar", "+213 38 45 36 15",
+         "Restaurant Universitaire · Administration", "Gestion des réfectoires (850 places), chambres froides, cuisines et sécurité incendie.",
+         ["Salles de Restauration", "Chaîne Chaude & Froid", "Hygiène & Sécurité"]),
+        ("SUP", "super@univ-annaba.dz", "Super Admin (Demo All-Access)", "UBMA Sidi Amar · Central",
+         "DEMO-SUP-000", "Super Administrateur Démo · Accès Total", "+213 38 45 00 00",
+         "Campus Sidi Amar · Poste Central", "Compte Super Démo possédant tous les accès : gestion, arbitrage, maintenance, sécurité, utilités, et Demo Lab.",
+         ["Toutes les facultés", "Demo Lab", "Validation & Arbitrage", "Sécurité & Caméras", "Patrimoine Oublié"]),
+    ]
+
+    for role_code, login, name, dept, mat, title, phone, office, bio, mods in rich_profiles:
+        is_n3 = role_code == "N3"
         db.add(
             DemoUser(
-                role=role.value,
+                role=role_code,
                 name=name,
                 login=login,
                 department=dept,
-                powers=ROLE_POWERS[role],
+                powers=ROLE_POWERS.get(Role(role_code), "Gestion spécifique d'espace ou intervention technique"),
+                matricule=mat,
+                title=title,
+                phone=phone,
+                office=office,
+                bio=bio,
+                specialty_modules=mods,
                 password_hash=pw_hash,
                 totp_secret="SUNSETRUBMAADMIN" if is_n3 else "",
                 totp_enabled=is_n3,
@@ -225,11 +330,14 @@ def seed_all(db: Session) -> dict:
         )
     db.flush()
 
-    # 5. 150 Conflict-free Reservations on real Sidi Amar rooms & 2026-2027 modules
+    # 5. Proportional University Emplois du Temps across ALL Famous Majors x Years (L1..M2) & ALL 19 Buildings
     avail_rooms = [r for r in rooms_data if r[0] not in maint_rooms]
     room_dept = {r[0]: r[6] for r in rooms_data}
     room_cap = {r[0]: r[7] for r in rooms_data}
+    room_type = {r[0]: r[1] for r in rooms_data}
+    room_bld = {r[0]: r[2] for r in rooms_data}
     occupied: dict[tuple[str, date], list[tuple[datetime, datetime]]] = {}
+    cohort_busy: dict[tuple[str, date], list[tuple[datetime, datetime]]] = {}
     res_count = 0
 
     def is_free(rcode: str, d: date, s: datetime, e: datetime) -> bool:
@@ -242,6 +350,9 @@ def seed_all(db: Session) -> dict:
     ) -> bool:
         nonlocal res_count
         if rcode in maint_rooms and status in ("confirmee", "demandee"):
+            return False
+        # Leave ELN-43 free on Sun 09:30-12:30 for live demo & AI slot tests
+        if rcode == "ELN-43" and d.weekday() == 6 and h1 in (9, 11):
             return False
         s, e = _utc_dt(d, h1, m1), _utc_dt(d, h2, m2)
         if status in ("confirmee", "demandee"):
@@ -260,11 +371,11 @@ def seed_all(db: Session) -> dict:
                 room_code=rcode,
                 starts_at=s,
                 ends_at=e,
-                motive=motive,
-                group_name=group,
-                teacher=teacher,
+                motive=motive[:190],
+                group_name=group[:115],
+                teacher=teacher[:115],
                 usage=usage,
-                effectif=eff or min(room_cap[rcode], rng.randint(15, 40)),
+                effectif=eff or min(room_cap[rcode], rng.randint(20, 42)),
                 required_equipment=[],
                 demandeur=demandeur,
                 department=room_dept[rcode],
@@ -276,63 +387,106 @@ def seed_all(db: Session) -> dict:
         )
         return True
 
-    # Seed realistic Sun-Thu weekly schedule items for Student (A1), Teacher (A2), Staff (A3), Dept (N1), Lab (N4)
-    week_days = [TODAY + timedelta(days=i) for i in range(7) if (TODAY + timedelta(days=i)).weekday() != 4]
-    d0 = week_days[0]
-    d1 = week_days[1] if len(week_days) > 1 else TODAY + timedelta(days=1)
-    d2 = week_days[2] if len(week_days) > 2 else TODAY + timedelta(days=2)
-    d3 = week_days[3] if len(week_days) > 3 else TODAY + timedelta(days=3)
+    # Two full Algerian teaching weeks (Sun-Thu) starting from current week's Sunday
+    cur_sun = TODAY - timedelta(days=(TODAY.weekday() + 1) % 7)
+    teaching_week_0 = [cur_sun + timedelta(days=i) for i in range(5)]  # Sun..Thu
+    teaching_week_1 = [cur_sun + timedelta(days=7 + i) for i in range(5)]  # Next Sun..Thu
+    d0, d1, d2, d3, d4 = teaching_week_0
 
-    add_booking("AMPHI-01", d0, 8, 0, 9, 30, "Systèmes temps réels", "L3 Info", "Khadir Mohamed Tarek", "cours_regulier", "mansouri@univ-annaba.dz", eff=180, source="R2")
-    add_booking("INFO-01", d0, 9, 30, 11, 0, "TP Bases de données", "L2 Info A", "Dr. F. Mansouri", "cours_regulier", "mansouri@univ-annaba.dz", eff=28, source="R2")
-    add_booking("ELN-43", d1, 8, 0, 9, 30, "Capteurs et Instrumentation", "M1 INST", "Zermi Narima", "cours_regulier", "deptinfo@univ-annaba.dz", eff=38, source="R2")
-    add_booking("INFO-02", d1, 13, 0, 14, 30, "Groupe de révision Algorithmes", "L2 Info", "Y. Meziane", "usage_libre", "etudiant@univ-annaba.dz", eff=18, source="UI")
-    add_booking("J24", d2, 14, 30, 16, 0, "Réunion club robotique", "Club", "Y. Meziane", "reunion", "etudiant@univ-annaba.dz", "confirmee", eff=22)
-    add_booking("AG-B-13", d2, 11, 0, 12, 30, "Charpente Métallique", "L3 GC", "Merzoud Mouloud", "cours_regulier", "mansouri@univ-annaba.dz", eff=42, source="R2")
-    add_booking("LABO-LRI", d3, 9, 30, 11, 0, "Séminaire IA & Vision", "Labo LRI", "Hariri Walid", "evenement", "labo@univ-annaba.dz", "confirmee", eff=20, source="R6")
-    add_booking("VIS-MIA", d3, 13, 0, 14, 30, "Soutenance PFE Vision Artificielle", "M2 IA", "Hariri Walid", "evenement", "mansouri@univ-annaba.dz", "demandee", eff=20, source="R6")
+    # Key showcase items for Demo Roles (A1, A2, A3, N1, N4)
+    add_booking("AMPHI-01", d0, 8, 0, 9, 30, "CM · Systèmes Temps Réels", "Informatique · L3", "Khadir Mohamed Tarek", "cours_regulier", "mansouri@univ-annaba.dz", eff=180, source="R2")
+    add_booking("INFO-01", d0, 9, 30, 11, 0, "TP · Bases de Données", "Informatique · L2", "Dr. F. Mansouri", "cours_regulier", "mansouri@univ-annaba.dz", eff=28, source="R2")
+    add_booking("ELN-43", d1, 8, 0, 9, 30, "TD · Capteurs & Instrumentation", "Électronique · M1 Instrumentation", "Dr. N. Zermi", "cours_regulier", "mansouri@univ-annaba.dz", eff=38, source="R2")
+    add_booking("INFO-02", d1, 13, 0, 14, 30, "Groupe de révision Algorithmique", "Informatique · L2", "Y. Meziane", "usage_libre", "etudiant@univ-annaba.dz", eff=18, source="UI")
+    add_booking("J24", d2, 14, 30, 16, 0, "Réunion club robotique OSCA", "Club Robotique", "Y. Meziane", "reunion", "etudiant@univ-annaba.dz", "confirmee", eff=22)
+    add_booking("AG-B-13", d2, 11, 0, 12, 30, "TD · Charpente Métallique", "Génie Civil · L3", "Merzoud Mouloud", "cours_regulier", "deptinfo@univ-annaba.dz", eff=42, source="R2")
+    add_booking("LABO-LRI", d3, 9, 30, 11, 0, "Séminaire IA & Vision Artificielle", "Labo LRI", "Dr. K. Amrani", "evenement", "labo@univ-annaba.dz", "confirmee", eff=20, source="R6")
+    add_booking("VIS-MIA", d3, 13, 0, 14, 30, "Soutenance PFE Vision Artificielle", "Informatique · M2", "Hariri Walid", "evenement", "mansouri@univ-annaba.dz", "demandee", eff=20, source="R6")
 
-    compiled_path = Path(__file__).resolve().parent / "ubma_timetables_compiled.json"
-    if compiled_path.exists():
-        compiled = json.loads(compiled_path.read_text(encoding="utf-8"))
-        # Project real UBMA weekly timetable onto upcoming 2 weeks (Sun-Thu + Sat)
-        day_dates: dict[int, list[date]] = {}
-        for off in range(14):
-            dt_d = TODAY + timedelta(days=off)
-            day_dates.setdefault(dt_d.weekday(), []).append(dt_d)
-        for item in compiled.get("entries", []):
-            rc = item["room_code"]
-            if rc not in room_cap or rc in maint_rooms:
-                continue
-            try:
-                h1, m1 = map(int, item["start"].split(":"))
-                h2, m2 = map(int, item["end"].split(":"))
-            except Exception:
-                continue
-            if (h2, m2) <= (h1, m1):
-                continue
-            for dt_d in day_dates.get(item["day"], []):
-                add_booking(
-                    rc, dt_d, h1, m1, h2, m2,
-                    item["motive"][:180], item.get("program", "")[:110],
-                    item.get("teacher", "") or "UBMA Faculty",
-                    "cours_regulier", "deptinfo@univ-annaba.dz",
-                    "confirmee", eff=min(room_cap[rc], 38), source="R2",
-                )
+    # Allocate realistic conflict-free weekly schedules for EVERY Major x Year x Section x Groups
+    PREFERRED_SLOTS = [
+        (9, 30, 11, 0),
+        (11, 0, 12, 30),
+        (13, 0, 14, 30),
+        (14, 30, 16, 0),
+        (8, 0, 9, 30),
+        (16, 0, 17, 30),
+    ]
 
-    guard = 0
-    while res_count < 150 and guard < 4000:
-        guard += 1
-        d = TODAY + timedelta(days=rng.randint(0, 13))
-        if d.weekday() == 4:
-            continue
-        r = rng.choice(avail_rooms)
-        h1, m1, h2, m2 = rng.choice(TIME_SLOTS_2026)
-        title, usage, _ = rng.choice(REAL_MODULES)
-        teacher = rng.choice(VERIFIED_TEACHERS)
-        src = "R2" if usage == "cours_regulier" else "R6" if usage == "evenement" else "UI"
-        dem = "deptinfo@univ-annaba.dz" if usage == "cours_regulier" else "mansouri@univ-annaba.dz"
-        add_booking(r[0], d, h1, m1, h2, m2, title, "Groupe A", teacher, usage, dem, "confirmee", source=src)
+    for p_idx, (_fac, dept, year, sec_lbl, count, groups, amphis, tds, tps, mods) in enumerate(UNIFIED_CURRICULUM):
+        prog_label = f"{dept} · {year} · {sec_lbl}"
+        valid_amphis = [a for a in amphis if a in room_cap and a not in maint_rooms] or ["AMPHI-01"]
+        valid_tds = [t for t in tds if t in room_cap and t not in maint_rooms] or ["AG-B-01"]
+        valid_tps = [tp for tp in tps if tp in room_cap and tp not in maint_rooms] or ["LAB-01"]
+
+        weekly_items: list[tuple[str, str, list[str], int, str]] = []
+        for m_i, (mod_name, mode, prof_name) in enumerate(mods):
+            if mode == "online_remote":
+                continue
+            # Section-wide Lecture (CM)
+            weekly_items.append((f"CM · {mod_name}", prof_name, valid_amphis, count, "ALL"))
+            # Per-Group TDs (G01, G02, ...)
+            for g_i, grp_code in enumerate(groups):
+                td_pool = valid_tds[g_i % len(valid_tds):] + valid_tds[:g_i % len(valid_tds)]
+                weekly_items.append((f"TD ({grp_code}) · {mod_name}", prof_name, td_pool, max(25, count // len(groups)), grp_code))
+            # Per-Group TPs on first 2 core modules
+            if m_i < 2:
+                for g_i, grp_code in enumerate(groups):
+                    tp_pool = valid_tps[g_i % len(valid_tps):] + valid_tps[:g_i % len(valid_tps)]
+                    weekly_items.append((f"TP ({grp_code}) · {mod_name}", prof_name, tp_pool, 24, grp_code))
+
+        for s_i, (title, prof, pool, eff, grp_code) in enumerate(weekly_items):
+            placed = False
+            for d_off in range(5):
+                day0 = teaching_week_0[(p_idx + s_i + d_off) % 5]
+                day1 = teaching_week_1[(p_idx + s_i + d_off) % 5]
+                for h1, m1, h2, m2 in PREFERRED_SLOTS:
+                    s0, e0 = _utc_dt(day0, h1, m1), _utc_dt(day0, h2, m2)
+                    # Same group (or whole section) cannot be in two classes at once
+                    busy_keys = [(prog_label, grp_code)] if grp_code != "ALL" else [(prog_label, "ALL"), *[(prog_label, g) for g in groups]]
+                    if grp_code != "ALL":
+                        busy_keys.append((prog_label, "ALL"))
+                    if any(any(s0 < b and a < e0 for a, b in cohort_busy.get((bk[0], bk[1], day0), [])) for bk in busy_keys):
+                        continue
+                    for rc in pool:
+                        if is_free(rc, day0, s0, e0):
+                            cohort_busy.setdefault((prog_label, grp_code, day0), []).append((s0, e0))
+                            add_booking(rc, day0, h1, m1, h2, m2, title, prog_label, prof, "cours_regulier", "deptinfo@univ-annaba.dz", "confirmee", eff=min(room_cap[rc], eff), source="R2")
+                            add_booking(rc, day1, h1, m1, h2, m2, title, prog_label, prof, "cours_regulier", "deptinfo@univ-annaba.dz", "confirmee", eff=min(room_cap[rc], eff), source="R2")
+                            placed = True
+                            break
+                    if placed:
+                        break
+                if placed:
+                    break
+
+    # Proportional Building Occupancy Balancer (~48% peak utilization across ALL 19 buildings)
+    # Ensures no building looks empty during the pitch while leaving ~50% free rooms to book!
+    by_bld: dict[str, list[str]] = {}
+    for r in avail_rooms:
+        by_bld.setdefault(r[2], []).append(r[0])
+
+    for bld_code, b_rooms in by_bld.items():
+        # For each of the 5 teaching days & 6 slots, fill up to ~48% of rooms in prime slots, ~28% in 08:00/16:00
+        for d_idx in range(5):
+            day0 = teaching_week_0[d_idx]
+            day1 = teaching_week_1[d_idx]
+            for sl_idx, (h1, m1, h2, m2) in enumerate(TIME_SLOTS_2026):
+                target_ratio = 0.28 if sl_idx in (0, 5) else 0.50
+                target_cnt = max(1, int(len(b_rooms) * target_ratio))
+                s0, e0 = _utc_dt(day0, h1, m1), _utc_dt(day0, h2, m2)
+                currently_busy = sum(1 for rc in b_rooms if not is_free(rc, day0, s0, e0))
+                needed = max(0, target_cnt - currently_busy)
+                if needed == 0:
+                    continue
+                candidates = [rc for rc in b_rooms if is_free(rc, day0, s0, e0)]
+                rng.shuffle(candidates)
+                for rc in candidates[:needed]:
+                    title, usage, _ = rng.choice(REAL_MODULES)
+                    teacher = rng.choice(VERIFIED_TEACHERS)
+                    grp = f"{room_dept[rc]} · Groupe {(d_idx + sl_idx) % 4 + 1}"
+                    add_booking(rc, day0, h1, m1, h2, m2, title, grp, teacher, "cours_regulier", "deptinfo@univ-annaba.dz", "confirmee", source="R2")
+                    add_booking(rc, day1, h1, m1, h2, m2, title, grp, teacher, "cours_regulier", "deptinfo@univ-annaba.dz", "confirmee", source="R2")
 
     db.add_all(
         [
@@ -639,6 +793,46 @@ def seed_all(db: Session) -> dict:
             FacilityAsset(facility_kind="sports", zone_name="Athletes' Lockers & Showers", asset_name="Solar Hot-Water Boilers & Locker Banks", category="Infrastructure", quantity=3, condition="faulty", estimated_value_dzd=2100000, notes="Circulation pump valve pending replacement"),
         ]
     )
+    db.flush()
+
+
+    # 5g. Seed Live Admin / ATS Truth Override states on key rooms
+    db.add_all([
+        RoomEquipmentState(room_code="AMPHI-01", equipment="vp", state="operational", detail="Lamp renewed (tested 4k lumen)", verified_by="Mme L. Benali (ATS)"),
+        RoomEquipmentState(room_code="AMPHI-02", equipment="tbi", state="degraded", detail="Stylus calibration drifting +2cm", verified_by="Mme L. Benali (ATS)"),
+        RoomEquipmentState(room_code="ELN-43", equipment="clim", state="broken", detail="Compressor motor seized (Ticket #104)", verified_by="Mme L. Benali (ATS)"),
+        RoomEquipmentState(room_code="AG-B-13", equipment="reseau", state="broken", detail="Wall RJ45 connector torn", verified_by="Mme L. Benali (ATS)"),
+        RoomEquipmentState(room_code="INFO-01", equipment="vp", state="operational", detail="Full HD ceiling mount verified", verified_by="Mme L. Benali (ATS)"),
+    ])
+    db.flush()
+
+    # 5h. Seed الممتلكات المنسية — Patrimoine oublié (Stored warehouse assets)
+    db.add_all([
+        StoredAsset(asset_code="STK-VP-01", name="Epson EB-2250U 5000-Lumen Projector", category="Projector", quantity=3, warehouse_location="Hangar Central Sidi Amar", condition="operational", donor_room="AMPHI-04", notes="Tested lamp, 420 hrs remaining. Ready to mount in under-equipped TD room.", estimated_value_dzd=320000),
+        StoredAsset(asset_code="STK-VP-02", name="Optoma XGA Ceiling Projector", category="Projector", quantity=2, warehouse_location="Dépôt Sous-sol Bloc ELN", condition="repairable", donor_room="ELN-02", notes="Power supply fan requires descaling and re-soldering.", estimated_value_dzd=120000),
+        StoredAsset(asset_code="STK-DESK-01", name="Heavy-Duty Double Oak Student Desks", category="Furniture", quantity=45, warehouse_location="Hangar Central Sidi Amar", condition="operational", donor_room="BLOC-A", notes="Surplus from 2024 hall renovations. High-quality solid wood.", estimated_value_dzd=450000),
+        StoredAsset(asset_code="STK-MIC-01", name="Shure Wireless UHF Handheld Mic Kits", category="Audio", quantity=4, warehouse_location="Magasin Faculté Technologie", condition="operational", donor_room="AUDIT-GUELLATI", notes="Transmitters + dual receiver in metal flight-case.", estimated_value_dzd=180000),
+        StoredAsset(asset_code="STK-PC-01", name="HP Z-Workstations Core i7 / 32GB RAM", category="Workstation", quantity=18, warehouse_location="Dépôt Sous-sol Bloc ELN", condition="operational", donor_room="INFO-03", notes="Fully formatted, clean Linux Ubuntu 24.04 LTS installed.", estimated_value_dzd=1620000),
+        StoredAsset(asset_code="STK-CLIM-01", name="Carrier 24,000 BTU Inverter AC Unit", category="Equipment", quantity=1, warehouse_location="Hangar Central Sidi Amar", condition="repairable", donor_room="REU-CRSICT", notes="Refilled with R410A gas, awaiting capacitor check.", estimated_value_dzd=95000),
+    ])
+    db.flush()
+
+    # 5i. Seed Block Utilities Outages (including failure type: No Water in a block)
+    db.add_all([
+        BlockUtilityOutage(building_code="BLOC-B", utility_type="water", severity="critical", reported_by="Mme L. Benali (ATS)", description="انقطاع شبكة المياه بالكامل عن دورات مياه الجناح B بسبب كسر في الأنبوب المغذي."),
+        BlockUtilityOutage(building_code="BLOC-H", utility_type="heating", severity="moderate", reported_by="M. K. Mansouri", description="انخفاض ضغط التدفئة المركزية بالطابق الأول."),
+    ])
+    db.flush()
+
+    # 5j. Seed Campus CCTV Cameras Directory (with live recordings)
+    db.add_all([
+        CampusCamera(camera_code="CAM-ELN-RDC-01", building_code="BLOC-ELN", floor=0, location_desc="Entrance & Main Lobby Hall", status="online", has_recording=True, resolution="1080p", ip_address="10.13.12.11"),
+        CampusCamera(camera_code="CAM-AMPHI-EXT-02", building_code="AMPHI", floor=0, location_desc="Amphis Esplanade & Parvis", status="online", has_recording=True, resolution="4K", ip_address="10.13.10.22"),
+        CampusCamera(camera_code="CAM-BLOC-A-RDC-01", building_code="BLOC-A", floor=0, location_desc="Main Technology Courtyard Gate", status="online", has_recording=True, resolution="1080p", ip_address="10.13.1.15"),
+        CampusCamera(camera_code="CAM-BLOC-B-F1-03", building_code="BLOC-B", floor=1, location_desc="First Floor TD Corridor North", status="offline", has_recording=False, resolution="1080p", ip_address="10.13.2.18"),
+        CampusCamera(camera_code="CAM-LAB-INFO-01", building_code="LAB", floor=0, location_desc="Computer Labs Server Room Door", status="online", has_recording=True, resolution="1080p", ip_address="10.13.18.5"),
+        CampusCamera(camera_code="CAM-BU-PARVIS-01", building_code="BLOC-CENTRAL", floor=0, location_desc="Central Library 19 Mai Entrance", status="online", has_recording=True, resolution="4K", ip_address="10.13.30.10"),
+    ])
     db.flush()
 
     # 6. Preventive Contracts

@@ -1,4 +1,7 @@
 from app.api.routes_ai import router as ai_router
+from app.api.routes_override import router as override_router
+from app.api.routes_forgotten import router as forgotten_router
+from app.api.routes_safety_utilities import router as safety_router
 from app.api.routes_auth import router as auth_router
 from app.api.routes_bookings import router as bookings_router
 from app.api.routes_door import router as door_router
@@ -17,6 +20,9 @@ from app.api.routes_rooms import router as rooms_router
 from app.api.routes_search import router as search_router
 
 __all__ = [
+    "override_router",
+    "forgotten_router",
+    "safety_router",
     "ai_router",
     "auth_router",
     "bookings_router",

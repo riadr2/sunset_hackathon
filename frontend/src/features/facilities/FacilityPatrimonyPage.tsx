@@ -41,9 +41,9 @@ export type FacilityKind = "restaurant" | "library" | "sports";
 
 const CATEGORIES = ["Infrastructure", "Equipment", "Furniture", "Safety"] as const;
 const CONDITIONS = [
-  { value: "good", en: "Good", ar: "جيد" },
-  { value: "fair", en: "Fair", ar: "مقبول" },
-  { value: "faulty", en: "Faulty", ar: "معطل" },
+  { value: "good", fr: "Bon", en: "Good", ar: "جيد" },
+  { value: "fair", fr: "Moyen", en: "Fair", ar: "مقبول" },
+  { value: "faulty", fr: "En panne", en: "Faulty", ar: "معطل" },
 ];
 
 const HERO_THEMES: Record<
@@ -98,6 +98,35 @@ function categoryMeta(cat: string) {
 }
 
 const COPY = {
+  fr: {
+    area: "Surface totale",
+    capacity: "Capacité",
+    built: "Construction",
+    valuation: "Valeur Patrimoine",
+    healthTitle: "État des Équipements",
+    valChartTitle: "Valeur par Catégorie",
+    zonesTitle: "Espaces & Zones",
+    seats: "places",
+    assetsTitle: "Inventaire Patrimoine",
+    addAsset: "Ajouter équipement",
+    editAsset: "Modifier équipement",
+    closeForm: "Annuler",
+    searchPh: "Rechercher équipement ou zone...",
+    allZones: "Toutes les zones",
+    zoneLabel: "Zone / Espace",
+    assetLabel: "Désignation",
+    catLabel: "Catégorie",
+    qtyLabel: "Qté",
+    condLabel: "État",
+    valLabel: "Valeur Est. (DA)",
+    noteLabel: "Observation",
+    saveBtn: "Enregistrer",
+    reportBtn: "Signaler panne",
+    openIssues: "Tickets de maintenance ouverts",
+    noAssets: "Aucun équipement correspondant.",
+    confirmDel: "Supprimer cet équipement de l'inventaire ?",
+    healthy: "Bon état",
+  },
   en: {
     area: "Total Surface",
     capacity: "Capacity",
@@ -162,7 +191,7 @@ export default function FacilityPatrimonyPage({ kind }: { kind: FacilityKind }) 
   const qc = useQueryClient();
   const { user, lang } = useSession();
   const t = COPY[lang];
-  const isManager = user ? MANAGER_ROLES.includes(user.role) : false;
+  const isManager = user ? MANAGER_ROLES.includes(user.role) || (kind === "library" && user.role === "FLIB") || (kind === "sports" && user.role === "FSPO") || (kind === "restaurant" && user.role === "FRES") : false;
 
   const [zoneFilter, setZoneFilter] = useState("");
   const [q, setQ] = useState("");

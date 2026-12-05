@@ -59,7 +59,7 @@ export function GlassSelect({
             <div className="flex items-center gap-2 border-b border-white/15 px-2.5 py-2">
               <Search className="size-3.5 shrink-0 text-white/50" />
               <input
-                autoFocus
+               
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Filter..."

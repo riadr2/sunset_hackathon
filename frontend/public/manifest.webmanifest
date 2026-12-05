@@ -1,0 +1,29 @@
+{
+  "name": "UBMA Espaces \u00b7 Sidi Amar",
+  "short_name": "UBMA Espaces",
+  "description": "Patrimoine et occupation des salles \u2014 Universit\u00e9 Badji Mokhtar Annaba",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#060B13",
+  "theme_color": "#0B5B68",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": [
+    "education",
+    "productivity"
+  ]
+}

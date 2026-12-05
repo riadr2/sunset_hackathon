@@ -33,11 +33,12 @@ interface SessionStore {
 }
 
 const initial = loadInitial();
+if (typeof document !== "undefined") { document.documentElement.lang = "fr"; document.documentElement.dir = "ltr"; }
 
 export const useSession = create<SessionStore>((set) => ({
   token: initial.token,
   user: initial.user,
-  lang: "en",
+  lang: "fr",
   setAuth: (token, user) => {
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ token, user }));
@@ -56,8 +57,16 @@ export const useSession = create<SessionStore>((set) => ({
   },
   setLang: (lang) => {
     if (typeof document !== "undefined") {
-      document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-      document.documentElement.lang = lang;
+      const root = document.documentElement;
+      root.classList.add("no-lang-transitions");
+      root.dir = lang === "ar" ? "rtl" : "ltr";
+      root.lang = lang;
+      // Re-enable smooth transitions once the DOM layout has settled
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          root.classList.remove("no-lang-transitions");
+        });
+      });
     }
     set({ lang });
   },

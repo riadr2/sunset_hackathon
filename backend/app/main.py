@@ -7,6 +7,9 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api import (
     ai_router,
+    override_router,
+    forgotten_router,
+    safety_router,
     auth_router,
     bookings_router,
     door_router,
@@ -36,7 +39,15 @@ app = FastAPI(
 app.add_middleware(TimingMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "https://localhost",
+        "http://localhost",
+        "capacitor://localhost",
+    ],
+    allow_origin_regex=r"^https?://(172\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$", 
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["X-Query-Time-Ms"],
@@ -48,6 +59,9 @@ app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 
 API = settings.api_prefix
 app.include_router(auth_router, prefix=API)
+app.include_router(override_router, prefix=API)
+app.include_router(forgotten_router, prefix=API)
+app.include_router(safety_router, prefix=API)
 app.include_router(ai_router, prefix=API)
 app.include_router(search_router, prefix=API)
 app.include_router(rooms_router, prefix=API)

@@ -1,4 +1,4 @@
-export type RoleCode = "A1" | "A2" | "A3" | "N1" | "N2" | "N3" | "N4";
+export type RoleCode = "A1" | "A2" | "A3" | "N1" | "N2" | "N3" | "N4" | "W1" | "FLIB" | "FSPO" | "FRES" | "SUP";
 
 export interface DemoAccountInfo {
   role: RoleCode;
@@ -8,7 +8,7 @@ export interface DemoAccountInfo {
   powers: string;
 }
 
-export const MANAGER_ROLES: RoleCode[] = ["A3", "N1", "N2", "N3"];
+export const MANAGER_ROLES: RoleCode[] = ["A3", "N1", "N2", "N3", "SUP"];
 
 export const USAGE_LABELS: Record<string, string> = {
   cours_regulier: "Cours régulier",
@@ -45,7 +45,20 @@ export interface RankedRoom {
   occupant_usage?: string;
   occupant_motive?: string;
   active_tickets_count: number;
+  is_best_match?: boolean;
+  best_match_reason?: string;
   total_maintenance_cost_dzd?: number;
+  fit_pct?: number | null;
+  software_tags?: string;
+}
+
+export interface RoomPair {
+  building_code: string;
+  floor: number;
+  floor_label: string;
+  combined_capacity: number;
+  room_a: RankedRoom;
+  room_b: RankedRoom;
 }
 
 export interface SearchResult {
@@ -54,6 +67,7 @@ export interface SearchResult {
   query_ms: number;
   budget_ms: number;
   within_budget: boolean;
+  pairs?: RoomPair[];
 }
 
 export interface DoorSession {

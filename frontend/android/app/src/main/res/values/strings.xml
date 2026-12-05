@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">UBMA Espaces</string>
+    <string name="title_activity_main">UBMA Espaces</string>
+    <string name="package_name">dz.univ_annaba.sunset.r13</string>
+    <string name="custom_url_scheme">dz.univ_annaba.sunset.r13</string>
+</resources>

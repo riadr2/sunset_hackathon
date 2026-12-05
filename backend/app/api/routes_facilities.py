@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import Actor, require_actor
-from app.core.security import can_manage_maintenance
+from app.core.security import can_manage_facility, can_manage_maintenance
 from app.db.session import get_db
 from app.models import FacilityAsset, MaintenanceTicket, Room
 from app.services.booking import add_audit
@@ -215,7 +215,7 @@ def create_facility_asset(
     db: Session = Depends(get_db),
     actor: Actor = Depends(require_actor),
 ):
-    if not can_manage_maintenance(actor.role):
+    if not can_manage_facility(actor.role, kind):
         raise HTTPException(403, "Facility patrimony management restricted to A3/N1/N2/N3")
     a = FacilityAsset(
         facility_kind=kind,
@@ -241,11 +241,11 @@ def update_facility_asset(
     db: Session = Depends(get_db),
     actor: Actor = Depends(require_actor),
 ):
-    if not can_manage_maintenance(actor.role):
-        raise HTTPException(403, "Facility patrimony management restricted to A3/N1/N2/N3")
     a = db.get(FacilityAsset, asset_id)
     if not a:
         raise HTTPException(404, "Asset not found")
+    if not can_manage_facility(actor.role, a.facility_kind):
+        raise HTTPException(403, "Facility patrimony management restricted")
     for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(a, k, v.strip() if isinstance(v, str) else v)
     add_audit(db, actor.login, actor.role.value, f"facility.{a.facility_kind}_asset_updated", "facility_asset", str(a.id), f"{a.asset_name} ({a.condition})")
@@ -260,11 +260,11 @@ def delete_facility_asset(
     db: Session = Depends(get_db),
     actor: Actor = Depends(require_actor),
 ):
-    if not can_manage_maintenance(actor.role):
-        raise HTTPException(403, "Facility patrimony management restricted to A3/N1/N2/N3")
     a = db.get(FacilityAsset, asset_id)
     if not a:
         raise HTTPException(404, "Asset not found")
+    if not can_manage_facility(actor.role, a.facility_kind):
+        raise HTTPException(403, "Facility patrimony management restricted")
     db.delete(a)
     add_audit(db, actor.login, actor.role.value, f"facility.{a.facility_kind}_asset_deleted", "facility_asset", str(asset_id), a.asset_name)
     db.commit()

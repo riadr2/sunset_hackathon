@@ -62,3 +62,15 @@ def test_admin_dashboard_overview(client):
     assert b["rooms_total"] >= 200
     assert len(b["weekly_load"]) == 5
     assert "tickets" in b and "keys_gear" in b and "lab_benches" in b
+
+
+def test_ap01_plural_availability(client):
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    r = client.get(
+        "/api/v1/availability",
+        params={"rooms": "AMPHI-01,LAB-08", "date_from": tomorrow, "time_from": "09:30"},
+    )
+    assert r.status_code == 200
+    res = {x["room_code"]: x["state"] for x in r.json()["results"]}
+    assert res["LAB-08"] == "maintenance"
+    assert res["AMPHI-01"] in ("libre", "occupe")

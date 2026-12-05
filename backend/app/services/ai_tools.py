@@ -43,10 +43,10 @@ from app.services.booking import BookingError, add_audit
 from app.services.door import door_info
 from app.services.search import as_utc, parse_slot, search_rooms
 
-EXAM_ROLES = {Role.A1, Role.A2, Role.A3, Role.N1, Role.N2, Role.N3}
-KEYS_LAB_ROLES = {Role.A2, Role.A3, Role.N1, Role.N2, Role.N3, Role.N4}
-GUARD_ROLES = {Role.A3, Role.N1, Role.N2, Role.N3, Role.N4}
-PUBLISH_EXAM_ROLES = {Role.A2, Role.A3, Role.N1, Role.N2, Role.N3}
+EXAM_ROLES = {Role.A1, Role.A2, Role.A3, Role.N1, Role.N2, Role.N3, Role.SUP}
+KEYS_LAB_ROLES = {Role.A2, Role.A3, Role.N1, Role.N2, Role.N3, Role.N4, Role.SUP}
+GUARD_ROLES = {Role.A3, Role.N1, Role.N2, Role.N3, Role.N4, Role.W1, Role.SUP}
+PUBLISH_EXAM_ROLES = {Role.A2, Role.A3, Role.N1, Role.N2, Role.N3, Role.SUP}
 
 
 @dataclass(frozen=True)
@@ -61,7 +61,7 @@ class ToolDef:
 
 def build_live_campus_context(db: Session, actor: Actor, page_context: str = "/") -> str:
     """Builds 100% live DB-grounded context so the AI never relies on stale hardcoded data."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(timezone(timedelta(hours=1)))
     rooms = list(db.execute(select(Room)).scalars())
     faculties: dict[str, set[str]] = {}
     blocs: set[str] = set()
@@ -85,7 +85,7 @@ def build_live_campus_context(db: Session, actor: Actor, page_context: str = "/"
 
     return (
         f"Institution: Université Badji Mokhtar – Annaba (UBMA), Pôle Universitaire Sidi Amar (Founded April 29, 1975).\n"
-        f"Current UTC Date/Time: {now.strftime('%A %Y-%m-%d %H:%M UTC')}. Academic week: Sunday–Thursday (Fri/Sat weekend).\n"
+        f"Current Local Date/Time (Algiers GMT+1): {now.strftime('%A %Y-%m-%d %H:%M')}. Academic week: Sunday–Thursday (Fri/Sat weekend).\n"
         f"Authenticated User: {actor.name} | Login: {actor.login} | Role: {actor.role.value} | Dept: {actor.department}\n"
         f"Current UI Page: {page_context}\n"
         f"Live Inventory: {len(rooms)} spaces ({len(maint_codes)} in maintenance: {', '.join(maint_codes) or 'none'}), "
@@ -113,7 +113,7 @@ def _t_search_rooms(db: Session, actor: Actor, args: dict[str, Any]) -> dict[str
 
     rooms, ms = search_rooms(
         db,
-        query=str(args.get("query") or ""),
+        query=str(args.get("query") or "").strip(),
         types=list(args.get("types") or []),
         min_capacity=eff_cap,
         equipment=list(args.get("equipment") or []),
@@ -676,7 +676,7 @@ TOOL_REGISTRY: dict[str, ToolDef] = {
             {
                 "type": "object",
                 "properties": {
-                    "query": {"type": "string", "description": "Optional room code or keyword"},
+                    "query": {"type": "string", "description": "Optional specific room code (e.g. ELN-43, AMPHI-01) or exact keyword; omit/empty when browsing all available rooms."},
                     "types": {"type": "array", "items": {"type": "string", "enum": ["amphi", "td", "tp", "labo", "reunion", "visio", "sport"]}},
                     "min_capacity": {"type": "integer"},
                     "equipment": {"type": "array", "items": {"type": "string", "enum": ["vp", "tbi", "clim", "pmr", "reseau"]}},
@@ -975,3 +975,29 @@ def execute_tool_with_rbac(db: Session, actor: Actor, name: str, args: dict[str,
     if actor.role not in tool.allowed_roles:
         raise PermissionError(f"Role {actor.role.value} is not authorized for '{name}'")
     return tool.handler(db, actor, args)
+
+
+def _t_generate_campus_analytics(db: Session, actor: Actor, args: dict[str, Any]) -> dict[str, Any]:
+    from app.services.analytics import compute_analytics, get_available_dimensions
+    metric = str(args.get("metric") or "occupancy_type")
+    res = compute_analytics(db, metric)
+    res["available_dimensions"] = get_available_dimensions()
+    return res
+
+TOOL_REGISTRY["generate_campus_analytics"] = ToolDef(
+    "generate_campus_analytics",
+    "Compute and visualize live campus statistics, occupancy rates, peak hours, maintenance costs, and energy data.",
+    {
+        "type": "object",
+        "properties": {
+            "metric": {
+                "type": "string",
+                "enum": ["occupancy_type", "peak_hours", "faculty_capacity", "maintenance_cost", "energy_waste", "underutilized"],
+                "description": "The statistical dimension to analyze and graph.",
+            }
+        },
+    },
+    ALL_ROLES,
+    False,
+    _t_generate_campus_analytics,
+)

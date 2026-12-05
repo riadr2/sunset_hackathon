@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.db.session import get_db
 from app.schemas.search import SearchResult
-from app.services.search import parse_slot, search_rooms
+from app.services.search import find_adjacent_pairs, parse_slot, search_rooms
 
 router = APIRouter(tags=["search"])
 
@@ -45,10 +45,24 @@ def search(
         free_now_only=free_now_only,
         include_all=include_all,
     )
+    pairs = []
+    if min_capacity >= 40 and len(rooms) < 3:
+        pairs = find_adjacent_pairs(
+            db,
+            min_capacity=min_capacity,
+            types=[t.strip() for t in types.split(",") if t.strip()],
+            equipment=[e.strip() for e in equipment.split(",") if e.strip()],
+            building=building.strip(),
+            faculty=faculty.strip(),
+            department=department.strip(),
+            for_usage=for_usage.strip(),
+            slot=slot,
+        )
     return SearchResult(
         rooms=rooms,
         total=len(rooms),
         query_ms=round(ms, 2),
         budget_ms=settings.search_budget_ms,
         within_budget=ms < settings.search_budget_ms,
+        pairs=pairs,
     )

@@ -10,6 +10,28 @@ import { useSession } from "@/stores/session";
 type EnergyTab = "buildings" | "idle";
 
 const COPY = {
+  fr: {
+    title: "Suivi Énergétique",
+    sub: "Consommation d'éclairage, chauffage et labos pilotée par l'occupation réelle.",
+    tabBuildings: "Par Bâtiment",
+    tabIdle: "Créneaux Inoccupés",
+    kpiDaily: "Charge Journalière Estimée",
+    kpiSaveable: "Économie Possible",
+    kpiSavings: "Économie Mensuelle Est.",
+    chartBuildings: "Charge & Gaspillage par Bâtiment",
+    chartEfficiency: "Efficacité Énergétique",
+    chartHourly: "Courbe Horaire Campus (08:00 – 18:00)",
+    productive: "Usage productif",
+    saveable: "Créneaux vides",
+    gapInfo: "h creuses entre cours",
+    classWindow: "Amplitude",
+    powerOffBtn: "Couper",
+    powerOffTop: "Tout couper",
+    lowUtilBadge: "Sous-utilisé · Regrouper",
+    roomsUsed: "salles actives",
+    per100: "kWh / 100 m²",
+    noAlerts: "Toutes les salles inoccupées ont été coupées.",
+  },
   en: {
     title: "Energy Use",
     sub: "Schedule-driven lighting, winter heating, and lab power consumption across Sidi Amar.",
@@ -148,7 +170,6 @@ export default function EnergyPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{t.title}</h1>
-          <p className="text-xs text-white/70">{t.sub}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-white/20 bg-white/[0.10] p-1 backdrop-blur-2xl text-xs">

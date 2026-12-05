@@ -21,9 +21,8 @@ import { spaceTypeLabel } from "@/shared/lib/labels";
 import { useSession } from "@/stores/session";
 
 const TYPE_COLORS: Record<string, string> = {
-  td: "#2dd4bf",
-  tp: "#38bdf8",
-  labo: "#818cf8",
+  td_tp: "#2dd4bf",
+  labo: "#38bdf8",
   amphi: "#a78bfa",
   reunion: "#fbbf24",
   visio: "#f472b6",
@@ -31,6 +30,35 @@ const TYPE_COLORS: Record<string, string> = {
 };
 
 const COPY = {
+  fr: {
+    title: "Tableau de Bord Campus",
+    sub: "Télémétrie temps réel : locaux, réservations, maintenance, examens et services.",
+    totalRooms: "Total Espaces",
+    available: "opérationnels",
+    totalSeats: "Capacité Totale",
+    activeBookings: "Créneaux Actifs",
+    openFaults: "Tickets Ouverts",
+    urgent: "urgents",
+    chartTypes: "Répartition par Type",
+    chartFaculties: "Salles & Places par Faculté",
+    chartWeekly: "Activité Hebdomadaire (Dim – Jeu)",
+    chartFaults: "Pipeline Maintenance & Coûts",
+    modulesTitle: "État des Modules",
+    roomsWord: "salles",
+    seatsWord: "places",
+    maintWord: "maint.",
+    sessionsWord: "séances",
+    cards: {
+      faults: "Pannes & Maintenance",
+      events: "Clubs & Manifestations",
+      exams: "Planificateur Examens",
+      lost: "Objets Trouvés",
+      keys: "Clés & Matériel",
+      guard: "Ronde & Fermeture",
+      benches: "Paillasses Labos",
+      energy: "Suivi Énergie",
+    },
+  },
   en: {
     title: "Campus Overview Dashboard",
     sub: "Live operational telemetry across all classrooms, bookings, maintenance, exams, and campus services.",

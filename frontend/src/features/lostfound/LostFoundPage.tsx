@@ -33,6 +33,34 @@ const CATEGORIES = [
 ];
 
 const COPY = {
+  fr: {
+    title: "Objets Trouvés & Perdus",
+    sub: "Déclaration liée à la salle avec rapprochement automatique sur la séance.",
+    foundBtn: "J'ai trouvé un objet",
+    lostBtn: "J'ai perdu un objet",
+    closeForm: "Annuler",
+    tabFound: "Trouvés",
+    tabLost: "Perdus",
+    tabReturned: "Restitués",
+    searchPh: "Rechercher objet, salle ou cours...",
+    itemLabel: "Objet trouvé / perdu",
+    itemPh: "ex : Clé USB bleue, Calculatrice Casio, Carte étudiant",
+    category: "Catégorie",
+    room: "Salle",
+    when: "Date & Heure",
+    details: "Détails (optionnel)",
+    detailsPh: "ex : Sur la première rangée...",
+    addPhoto: "Photo",
+    submitFound: "Publier objet trouvé",
+    submitLost: "Publier avis de perte",
+    submitting: "Enregistrement...",
+    likelyClass: "Séance :",
+    markReturned: "Marquer restitué",
+    ownerPh: "Restitué à (Nom / ID)...",
+    confirmReturn: "Confirmer restitution",
+    returnedTo: "Restitué à",
+    noItems: "Aucun objet dans cette catégorie.",
+  },
   en: {
     title: "Room Lost & Found",
     sub: "Items found or lost inside classrooms — automatically matched to the class held in that room.",
@@ -223,7 +251,6 @@ export default function LostFoundPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{t.title}</h1>
-          <p className="text-xs text-white/70">{t.sub}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -463,7 +490,7 @@ export default function LostFoundPage() {
                 {isReturning && (
                   <div className="animate-auth-enter flex flex-wrap items-center gap-2 rounded-xl border border-emerald-300/30 bg-black/25 p-3">
                     <input
-                      autoFocus
+                     
                       value={claimedBy}
                       onChange={(e) => setClaimedBy(e.target.value)}
                       placeholder={t.ownerPh}

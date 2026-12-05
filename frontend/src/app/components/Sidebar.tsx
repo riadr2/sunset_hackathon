@@ -1,5 +1,8 @@
 import {
+  Archive,
   Building2,
+  Droplets,
+  Sliders,
   CalendarDays,
   CalendarRange,
   ChevronLeft,
@@ -7,6 +10,7 @@ import {
   ClipboardCheck,
   Cpu,
   Flame,
+  FlaskConical,
   GraduationCap,
   KeyRound,
   LayoutDashboard,
@@ -28,10 +32,10 @@ import { MANAGER_ROLES, type RoleCode } from "@/shared/types/api";
 import { useSession } from "@/stores/session";
 import { useSidebar } from "@/stores/sidebar";
 
-const ALL_ROLES: RoleCode[] = ["A1", "A2", "A3", "N1", "N2", "N3", "N4"];
-const EXAM_ROLES: RoleCode[] = ["A1", "A2", "A3", "N1", "N2", "N3"];
-const KEYS_ROLES: RoleCode[] = ["A2", "A3", "N1", "N2", "N3", "N4"];
-const GUARD_ROLES: RoleCode[] = ["A3", "N1", "N2", "N3", "N4"];
+const ALL_ROLES: RoleCode[] = ["A1", "A2", "A3", "N1", "N2", "N3", "N4", "W1", "FLIB", "FSPO", "FRES", "SUP"];
+const EXAM_ROLES: RoleCode[] = ["A1", "A2", "A3", "N1", "N2", "N3", "SUP"];
+const KEYS_ROLES: RoleCode[] = ["A2", "A3", "N1", "N2", "N3", "N4", "SUP"];
+const GUARD_ROLES: RoleCode[] = ["A3", "N1", "N2", "N3", "N4", "W1", "SUP"];
 
 export function Sidebar() {
   const navigate = useNavigate();
@@ -66,6 +70,7 @@ export function Sidebar() {
         { to: "/emergency", label: tr(lang, "navEmergency"), icon: ShieldAlert, roles: ALL_ROLES },
         { to: "/lab-benches", label: tr(lang, "navBenches"), icon: Cpu, roles: KEYS_ROLES },
         { to: "/energy", label: tr(lang, "navEnergy"), icon: Flame, roles: MANAGER_ROLES },
+        { to: "/utilities-safety", label: tr(lang, "navUtilitiesSafety"), icon: Droplets, roles: ALL_ROLES },
       ],
     },
     {
@@ -74,6 +79,7 @@ export function Sidebar() {
         { to: "/facility/restaurant", label: tr(lang, "navRestaurant"), icon: UtensilsCrossed, roles: ALL_ROLES },
         { to: "/facility/library", label: tr(lang, "navLibrary"), icon: Library, roles: ALL_ROLES },
         { to: "/facility/sports", label: tr(lang, "navSports"), icon: Trophy, roles: ALL_ROLES },
+        { to: "/patrimoine-oublie", label: tr(lang, "navForgotten"), icon: Archive, roles: ALL_ROLES },
       ],
     },
     {
@@ -81,6 +87,8 @@ export function Sidebar() {
       items: [
         { to: "/dashboard", label: tr(lang, "navAdminDash"), icon: LayoutDashboard, roles: MANAGER_ROLES },
         { to: "/vault", label: tr(lang, "navVault"), icon: Building2, roles: MANAGER_ROLES },
+        { to: "/override", label: tr(lang, "navOverride"), icon: Sliders, roles: [...MANAGER_ROLES, "W1"] as RoleCode[] },
+        { to: "/demo-lab", label: tr(lang, "navDemoLab"), icon: FlaskConical, roles: ["SUP"] as RoleCode[] },
       ],
     },
   ];
@@ -102,8 +110,10 @@ export function Sidebar() {
       )}
 
       <aside
-        className={`fixed inset-y-3 start-3 z-50 flex flex-col rounded-2xl border border-white/25 bg-white/[0.15] text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.38),0_20px_50px_rgba(0,0,0,0.25)] backdrop-blur-2xl backdrop-saturate-150 transition-all duration-200 lg:sticky lg:top-4 lg:h-[calc(100dvh-2rem)] lg:translate-x-0 ${
-          mobileOpen ? "translate-x-0" : "-translate-x-[120%] rtl:translate-x-[120%]"
+        className={`fixed top-[calc(env(safe-area-inset-top,0px)+0.5rem)] bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] start-3 z-50 flex flex-col rounded-2xl border border-white/25 bg-white/[0.15] text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.38),0_20px_50px_rgba(0,0,0,0.25)] backdrop-blur-2xl backdrop-saturate-150 transition-[width] duration-200 lg:sticky lg:top-4 lg:h-[calc(100dvh-2rem)] lg:translate-x-0! ${
+          mobileOpen
+            ? "translate-x-0"
+            : "max-lg:-translate-x-[120%] max-lg:rtl:translate-x-[120%]"
         } ${collapsed ? "lg:w-[72px]" : "w-64"}`}
       >
         {/* UBMA Brand */}
@@ -144,13 +154,17 @@ export function Sidebar() {
             className="hidden rounded-lg p-1 text-white/50 hover:bg-white/10 hover:text-white lg:inline-flex"
             aria-label="Toggle sidebar"
           >
-            {collapsed ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
+            {collapsed ? (
+              <ChevronRight className="size-4 rtl:rotate-180" />
+            ) : (
+              <ChevronLeft className="size-4 rtl:rotate-180" />
+            )}
           </button>
         </div>
 
         <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5">
           {sections.map((sec) => {
-            const visible = sec.items.filter((i) => i.roles.includes(role));
+            const visible = sec.items.filter((i) => role === "SUP" || i.roles.includes(role));
             if (visible.length === 0) return null;
             return (
               <div key={sec.label} className="space-y-1">
@@ -165,7 +179,7 @@ export function Sidebar() {
                     <NavLink
                       key={item.to}
                       to={item.to}
-                      end={"end" in item ? item.end : false}
+                      end={Boolean("end" in item && item.end)}
                       onClick={() => setMobileOpen(false)}
                       className={({ isActive }) => navLinkClass(isActive)}
                       title={collapsed ? item.label : undefined}
@@ -182,12 +196,17 @@ export function Sidebar() {
 
         <div className="shrink-0 border-t border-white/12 p-3 space-y-2">
           {!collapsed && user && (
-            <div className="rounded-xl border border-white/12 bg-white/[0.05] px-3 py-2">
+            <NavLink
+              to="/profile"
+              onClick={() => setMobileOpen(false)}
+              className="block rounded-xl border border-white/12 bg-white/[0.05] px-3 py-2 hover:bg-white/[0.12] transition-colors"
+              title={tr(lang, "navProfile") || "Profile"}
+            >
               <p className="truncate text-xs font-semibold text-white">{user.name}</p>
-              <p className="mt-0.5 truncate text-[11px] text-white/60">
-                {ROLE_NAMES[lang][user.role] || user.role}
+              <p className="mt-0.5 truncate text-[11px] text-teal-200">
+                {ROLE_NAMES[lang][user.role] || user.role} &rarr;
               </p>
-            </div>
+            </NavLink>
           )}
           <button
             type="button"

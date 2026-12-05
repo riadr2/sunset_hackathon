@@ -9,7 +9,7 @@ from app.db.session import get_db
 from app.models import BuildingUnit, MaintenanceTicket, Room
 from app.schemas.room import RoomCreate, RoomOut, RoomPatch
 from app.services.booking import add_audit
-from app.services.search import EQ_KEYS, TYPE_LABELS, floor_label
+from app.services.search import EQ_KEYS, TYPE_LABELS, find_adjacent_pairs, floor_label, parse_slot
 
 router = APIRouter(prefix="/rooms", tags=["rooms"])
 
@@ -46,14 +46,70 @@ def _room_out(db: Session, r: Room) -> RoomOut:
         built_year=r.built_year,
         active_tickets_count=open_tk,
         total_maintenance_cost_dzd=int(total_cost),
+        software_tags=r.software_tags or "",
         updated_at=r.updated_at,
     )
 
 
 @router.get("", response_model=list[RoomOut])
 def list_rooms(db: Session = Depends(get_db)):
-    rooms = db.execute(select(Room).order_by(Room.code)).scalars()
-    return [_room_out(db, r) for r in rooms]
+    rooms = list(db.execute(select(Room).order_by(Room.code)).scalars())
+    if not rooms:
+        return []
+
+    # Single aggregated query for all rooms (Kills the 792 N+1 SQL queries!)
+    tk_rows = db.execute(
+        select(
+            MaintenanceTicket.room_code,
+            func.count().filter(MaintenanceTicket.status != "closed").label("open_count"),
+            func.coalesce(func.sum(MaintenanceTicket.final_cost_dzd), 0).label("total_cost"),
+        )
+        .group_by(MaintenanceTicket.room_code)
+    ).all()
+    tk_map = {row.room_code: (row.open_count, int(row.total_cost)) for row in tk_rows}
+
+    out = []
+    for r in rooms:
+        open_tk, total_cost = tk_map.get(r.code, (0, 0))
+        out.append(
+            RoomOut(
+                code=r.code,
+                name=r.name,
+                space_type=r.space_type,
+                type_label=TYPE_LABELS.get(r.space_type, r.space_type),
+                faculty=r.faculty,
+                bloc=r.bloc,
+                building_code=r.building_code,
+                building_name=r.building_name,
+                floor=r.floor,
+                floor_label=floor_label(r.floor),
+                capacity_nom=r.capacity_nom,
+                capacity_max=r.capacity_max,
+                equipment={k: getattr(r, f"equip_{k}", False) for k in EQ_KEYS},
+                department=r.department,
+                manager=r.manager,
+                status=r.status,
+                surface_m2=r.surface_m2,
+                built_year=r.built_year,
+                active_tickets_count=open_tk,
+                total_maintenance_cost_dzd=total_cost,
+                software_tags=r.software_tags or "",
+        updated_at=r.updated_at,
+            )
+        )
+    return out
+
+
+@router.get("/pairing")
+def room_pairing(
+    capacity: int = 80,
+    date_from: str = "",
+    time_from: str = "",
+    building: str = "",
+    db: Session = Depends(get_db),
+):
+    slot = parse_slot(date_from, time_from)
+    return {"pairs": find_adjacent_pairs(db, min_capacity=capacity, building=building, slot=slot)}
 
 
 @router.get("/{code}", response_model=RoomOut)
@@ -93,6 +149,8 @@ def create_room(
         capacity_nom=payload.capacity_nom,
         capacity_max=payload.capacity_max,
         equip_vp=bool(payload.equipment.get("vp", False)),
+        equip_whiteboard=bool(payload.equipment.get("whiteboard", True)),
+        equip_chalkboard=bool(payload.equipment.get("chalkboard", False)),
         equip_tbi=bool(payload.equipment.get("tbi", False)),
         equip_clim=bool(payload.equipment.get("clim", False)),
         equip_pmr=bool(payload.equipment.get("pmr", False)),
@@ -102,6 +160,7 @@ def create_room(
         status=payload.status,
         surface_m2=payload.surface_m2,
         built_year=payload.built_year,
+        software_tags=payload.software_tags or "",
     )
     db.add(r)
     add_audit(db, actor.login, actor.role.value, "room.created", "room", r.code, r.name)

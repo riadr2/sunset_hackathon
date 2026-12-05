@@ -23,15 +23,20 @@ const EnergyPage = lazy(() => import("@/features/energy/EnergyPage"));
 const AdminDashboardPage = lazy(() => import("@/features/dashboard/AdminDashboardPage"));
 const CampusVaultPage = lazy(() => import("@/features/vault/CampusVaultPage"));
 const FacilityPatrimonyPage = lazy(() => import("@/features/facilities/FacilityPatrimonyPage"));
+const AdminOverridePage = lazy(() => import("@/features/override/AdminOverridePage"));
+const ForgottenAssetsPage = lazy(() => import("@/features/forgotten/ForgottenAssetsPage"));
+const BlockUtilitiesSafetyPage = lazy(() => import("@/features/safety/BlockUtilitiesSafetyPage"));
+const DemoLabPage = lazy(() => import("@/features/demo/DemoLabPage"));
 const QrApprovePage = lazy(() => import("@/features/auth/QrApprovePage"));
 const DoorPage = lazy(() => import("@/features/door/DoorPage"));
 const VerifyQrPage = lazy(() => import("@/features/door/VerifyQrPage"));
+const ProfilePage = lazy(() => import("@/features/profile/ProfilePage"));
 
 const Fallback = <div className="p-8 text-center text-xs text-white/60">...</div>;
 
 const EXAM_ROLES: RoleCode[] = ["A1", "A2", "A3", "N1", "N2", "N3"];
 const KEYS_ROLES: RoleCode[] = ["A2", "A3", "N1", "N2", "N3", "N4"];
-const GUARD_ROLES: RoleCode[] = ["A3", "N1", "N2", "N3", "N4"];
+const GUARD_ROLES: RoleCode[] = ["A3", "N1", "N2", "N3", "N4", "W1"];
 
 export const router = createBrowserRouter([
   {
@@ -76,6 +81,7 @@ export const router = createBrowserRouter([
         ),
         children: [
           { path: "/", element: <Suspense fallback={Fallback}><AskCampusPage /></Suspense> },
+          { path: "/profile", element: <Suspense fallback={Fallback}><ProfilePage /></Suspense> },
           { path: "/studio", element: <Suspense fallback={Fallback}><BookingStudioPage /></Suspense> },
           { path: "/faults", element: <Suspense fallback={Fallback}><FaultDeskPage /></Suspense> },
           { path: "/events", element: <Suspense fallback={Fallback}><ClubsEventsPage /></Suspense> },
@@ -105,6 +111,25 @@ export const router = createBrowserRouter([
             ),
           },
           { path: "/emergency", element: <Suspense fallback={Fallback}><EmergencyPage /></Suspense> },
+          { path: "/utilities-safety", element: <Suspense fallback={Fallback}><BlockUtilitiesSafetyPage /></Suspense> },
+          { path: "/patrimoine-oublie", element: <Suspense fallback={Fallback}><ForgottenAssetsPage /></Suspense> },
+          { path: "/override", element: <ProtectedRoute allowedRoles={[...MANAGER_ROLES, "W1"]}><Suspense fallback={Fallback}><AdminOverridePage /></Suspense></ProtectedRoute> },
+          {
+            path: "/demo-restricted",
+            element: (
+              <ProtectedRoute allowedRoles={["TEST_RESTRICTION" as any]}>
+                <div />
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: "/demo-lab",
+            element: (
+              <ProtectedRoute allowedRoles={["SUP"]}>
+                <Suspense fallback={Fallback}><DemoLabPage /></Suspense>
+              </ProtectedRoute>
+            ),
+          },
           {
             path: "/lab-benches",
             element: (

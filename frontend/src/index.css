@@ -1,3 +1,4 @@
+@import "https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap";
 @import "tailwindcss";
 @import "@fontsource-variable/plus-jakarta-sans";
 @import "@fontsource/ibm-plex-mono/400.css";
@@ -35,7 +36,7 @@
   --color-danger-bg: #fef2f2;
   --color-danger-border: #fecaca;
 
-  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Cairo", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
@@ -64,7 +65,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-ink);
+    outline: 2px solid #5eead4;
     outline-offset: 2px;
   }
 }
@@ -157,10 +158,6 @@
   100% { filter: hue-rotate(360deg); }
 }
 
-.siri-solving-ring {
-  position: relative;
-}
-
 .siri-solving-ring::before {
   content: "";
   position: absolute;
@@ -181,4 +178,67 @@
   mask-composite: exclude;
   pointer-events: none;
   animation: siri-hue 1.8s linear infinite;
+}
+
+@keyframes siri-bubble-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.08) translateY(-10px);
+    filter: blur(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes siri-bubble-out {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.08) translateY(-10px);
+    filter: blur(8px);
+  }
+}
+
+.animate-siri-bubble-in {
+  animation: siri-bubble-in 340ms cubic-bezier(0.34, 1.48, 0.64, 1) forwards;
+}
+
+.animate-siri-bubble-out {
+  animation: siri-bubble-out 220ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Instantaneous clean layout switch without backflip animation */
+html.no-lang-transitions,
+html.no-lang-transitions *,
+html.no-lang-transitions *::before,
+html.no-lang-transitions *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+[dir="rtl"] body {
+  font-family: "Cairo", system-ui, -apple-system, sans-serif;
+  letter-spacing: 0 !important;
+}
+
+/* Native iOS Touch Feel & Smoothness */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  -webkit-touch-callout: none;
+  overscroll-behavior-y: none;
+}
+
+input, textarea, select {
+  -webkit-user-select: auto;
+  user-select: auto;
 }

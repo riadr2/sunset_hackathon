@@ -83,13 +83,27 @@ def plan_ticket(db: Session, number: str, payload: TicketPlanIn, actor: Actor) -
     end_u = start_u + timedelta(hours=payload.duration_hours)
     now_iso = datetime.now(timezone.utc).isoformat()
 
-    t.status = "planned"
     t.provider = payload.provider
     t.quote_dzd = payload.quote_dzd
     t.planned_start = start_u
     t.planned_end = end_u
     if payload.validate_r7_mgx:
         t.r7_mgx_status = mock_r7_mgx_budget(payload.quote_dzd)
+        if t.r7_mgx_status == "refus":
+            t.status = "declared"
+            notify_all_channels(
+                db,
+                actor.login,
+                f"R7 MGx : devis refuse ({t.number})",
+                f"Devis de {payload.quote_dzd} DA refuse par R7 MGx (plafond 200 000 DA depasse). Revision requise.",
+                "/faults",
+            )
+            add_audit(
+                db, actor.login, actor.role.value, "ticket.r7_mgx_refused", "ticket", t.number,
+                f"provider={payload.provider} quote={payload.quote_dzd} r7=refus",
+            )
+            return t, []
+    t.status = "planned"
 
     room = db.execute(select(Room).where(Room.code == t.room_code)).scalar_one()
     room.status = "maintenance"  # MA-04 auto lock

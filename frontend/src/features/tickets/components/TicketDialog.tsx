@@ -33,7 +33,7 @@ export function TicketDialog({
         room_code: roomCode,
         equipment,
         urgency,
-        description: description.trim() || (lang === "ar" ? "عطل في تجهيزات القاعة" : "Equipment issue reported"),
+        description: description.trim() || (lang === "ar" ? "عطل في تجهيزات القاعة" : lang === "fr" ? "Panne signalée sur le local" : "Equipment issue reported"),
         photo_data: photoData,
       }),
     onSuccess: (res) => {
@@ -62,10 +62,10 @@ export function TicketDialog({
         <div className="flex items-center justify-between border-b border-white/15 pb-3">
           <div>
             <h2 className="text-base font-semibold">
-              {lang === "ar" ? "الإبلاغ عن عطل" : "Report a Room Issue"}
+              {lang === "ar" ? "الإبلاغ عن عطل" : lang === "fr" ? "Signaler une panne" : "Report a Room Issue"}
             </h2>
             <p className="text-[11px] text-white/60">
-              {room ? `${room.code} · ${room.name}` : lang === "ar" ? "اختر القاعة وأرفق صورة" : "Select room and attach photo"}
+              {room ? `${room.code} · ${room.name}` : lang === "ar" ? "اختر القاعة وأرفق صورة" : lang === "fr" ? "Sélectionnez la salle et joignez une photo" : "Select room and attach photo"}
             </p>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-1 text-white/60 hover:bg-white/10 hover:text-white">
@@ -90,7 +90,7 @@ export function TicketDialog({
                 onClick={onClose}
                 className="rounded-lg bg-white px-4 py-2 font-semibold text-[#0B141A]"
               >
-                {lang === "ar" ? "تم" : "Done"}
+                {lang === "ar" ? "تم" : lang === "fr" ? "Terminer" : "Done"}
               </button>
             </div>
           </div>
@@ -127,12 +127,12 @@ export function TicketDialog({
                   onChange={(e) => setEquipment(e.target.value)}
                   className="w-full rounded-lg border border-white/20 bg-[#14202A] px-3 py-2 text-white"
                 >
-                  <option value="clim">{lang === "ar" ? "مكيف الهواء" : "Air Conditioning"}</option>
-                  <option value="vp">{lang === "ar" ? "جهاز العرض (Data Show)" : "Projector"}</option>
-                  <option value="tbi">{lang === "ar" ? "السبورة التفاعلية" : "Smartboard"}</option>
-                  <option value="reseau">{lang === "ar" ? "الشبكة والإنترنت" : "Network / Wi-Fi"}</option>
-                  <option value="electricite">{lang === "ar" ? "الكهرباء والإنارة" : "Electrical / Lights"}</option>
-                  <option value="sieges">{lang === "ar" ? "الكراسي والطاولات" : "Chairs & Desks"}</option>
+                  <option value="clim">{lang === "ar" ? "مكيف الهواء" : lang === "fr" ? "Climatisation" : "Air Conditioning"}</option>
+                  <option value="vp">{lang === "ar" ? "جهاز العرض (Data Show)" : lang === "fr" ? "Vidéoprojecteur (VP)" : "Projector"}</option>
+                  <option value="tbi">{lang === "ar" ? "السبورة التفاعلية" : lang === "fr" ? "Tableau TBI" : "Smartboard"}</option>
+                  <option value="reseau">{lang === "ar" ? "الشبكة والإنترنت" : lang === "fr" ? "Réseau / Wi-Fi" : "Network / Wi-Fi"}</option>
+                  <option value="electricite">{lang === "ar" ? "الكهرباء والإنارة" : lang === "fr" ? "Électricité / Éclairage" : "Electrical / Lights"}</option>
+                  <option value="sieges">{lang === "ar" ? "الكراسي والطاولات" : lang === "fr" ? "Chaises & Tables" : "Chairs & Desks"}</option>
                 </select>
               </div>
               <div>
@@ -142,15 +142,15 @@ export function TicketDialog({
                   onChange={(e) => setUrgency(e.target.value as any)}
                   className="w-full rounded-lg border border-white/20 bg-[#14202A] px-3 py-2 font-semibold text-rose-300"
                 >
-                  <option value="haute">{lang === "ar" ? "مستعجل" : "Urgent"}</option>
-                  <option value="moyenne">{lang === "ar" ? "متوسط" : "Medium"}</option>
-                  <option value="basse">{lang === "ar" ? "عادي" : "Low"}</option>
+                  <option value="haute">{lang === "ar" ? "مستعجل" : lang === "fr" ? "Haute" : "Urgent"}</option>
+                  <option value="moyenne">{lang === "ar" ? "متوسط" : lang === "fr" ? "Moyenne" : "Medium"}</option>
+                  <option value="basse">{lang === "ar" ? "عادي" : lang === "fr" ? "Basse" : "Low"}</option>
                 </select>
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block font-medium text-white/80">{lang === "ar" ? "وصف المشكلة" : "Issue details"}</label>
+              <label className="mb-1 block font-medium text-white/80">{lang === "ar" ? "وصف المشكلة" : lang === "fr" ? "Description de la panne" : "Issue details"}</label>
               <textarea
                 required
                 rows={3}
@@ -162,10 +162,10 @@ export function TicketDialog({
             </div>
 
             <div>
-              <label className="mb-1 block font-medium text-white/80">{lang === "ar" ? "صورة من الهاتف" : "Attach photo"}</label>
+              <label className="mb-1 block font-medium text-white/80">{lang === "ar" ? "صورة من الهاتف" : lang === "fr" ? "Photo (mobile / fichier)" : "Attach photo"}</label>
               <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/25 bg-white/[0.05] p-3 text-white/80 hover:border-white/50">
                 <Camera className="size-4 text-sky-300" />
-                <span>{lang === "ar" ? "التقاط صورة أو اختيار ملف" : "Take photo or choose file"}</span>
+                <span>{lang === "ar" ? "التقاط صورة أو اختيار ملف" : lang === "fr" ? "Prendre une photo ou choisir un fichier" : "Take photo or choose file"}</span>
                 <input type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden" />
               </label>
               {photoData && (
@@ -179,7 +179,7 @@ export function TicketDialog({
                 onClick={onClose}
                 className="rounded-lg border border-white/20 px-4 py-2 font-medium text-white/80 hover:bg-white/10"
               >
-                {lang === "ar" ? "إلغاء" : "Cancel"}
+                {lang === "ar" ? "إلغاء" : lang === "fr" ? "Annuler" : "Cancel"}
               </button>
               <button
                 type="submit"
@@ -189,10 +189,10 @@ export function TicketDialog({
                 {ticketMut.isPending
                   ? lang === "ar"
                     ? "جاري الإرسال..."
-                    : "Sending..."
+                    : lang === "fr" ? "Envoi..." : "Sending..."
                   : lang === "ar"
                   ? "إرسال البلاغ"
-                  : "Submit report"}
+                  : lang === "fr" ? "Envoyer le signalement" : "Submit report"}
               </button>
             </div>
           </form>

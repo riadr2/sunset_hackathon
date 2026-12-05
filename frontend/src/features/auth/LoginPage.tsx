@@ -1,6 +1,7 @@
+import { Capacitor } from "@capacitor/core";
 import { startAuthentication } from "@simplewebauthn/browser";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowRight, Check, Eye, EyeOff, Fingerprint, Lock, Smartphone } from "lucide-react";
+import { ArrowRight, Check, Eye, EyeOff, Fingerprint, Lock, Smartphone, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -12,6 +13,54 @@ import { useSession } from "@/stores/session";
 type AuthMode = "identity" | "passkey" | "qr";
 
 const COPY = {
+  fr: {
+    uniName: "Université Badji Mokhtar – Annaba",
+    campusTag: "Pôle Universitaire Sidi Amar · 1975",
+    heroTitle: "Espaces Sidi Amar",
+    heroSubtitle: "Réservation de salles, disponibilités & maintenance du patrimoine.",
+    heroBody:
+      "Consultez l'occupation en temps réel des amphithéâtres, salles de TD/TP et laboratoires, réservez sans conflit selon les priorités et suivez les interventions de maintenance.",
+    faculties: [
+      { id: "01", name: "Faculté de Technologie", desc: "Informatique, Électronique, Mécanique & Génie Civil" },
+      { id: "02", name: "Faculté des Sciences", desc: "Mathématiques, Physique, Chimie & Biologie" },
+      { id: "03", name: "Sciences de la Terre", desc: "Géologie, Mines, Architecture & Aménagement" },
+      { id: "04", name: "Services Centraux & Rectorat", desc: "Bibliothèque Centrale, Incubateur & Amphithéâtres" },
+    ],
+    cardTitle: "Connexion",
+    twoFaTitle: "Double authentification",
+    twoFaSub: "Entrez le code à 6 chiffres de votre application ou e-mail.",
+    tabEmail: "E-mail",
+    tabPasskey: "Passkey",
+    tabQr: "QR Mobile",
+    emailLabel: "E-mail universitaire",
+    passwordLabel: "Mot de passe",
+    capsOn: "Verr. Maj activé",
+    signInBtn: "Se connecter",
+    signingIn: "Connexion...",
+    passkeyDesc: "Connectez-vous instantanément avec Touch ID ou votre clé d'accès sans mot de passe.",
+    passkeyBtn: "Connexion par Passkey",
+    passkeyWait: "En attente de validation biométrique...",
+    qrDesc: "Scannez avec votre téléphone pour déverrouiller cette session.",
+    qrWait: "En attente de scan",
+    qrScanned: "Scanné — confirmez sur votre téléphone",
+    qrApproved: "Approuvé — ouverture...",
+    qrExpired: "Code QR expiré",
+    qrSim: "Ouvrir sur mobile",
+    codeLabel: "Code de vérification (6 chiffres)",
+    sendEmailCode: "Envoyer par e-mail",
+    sending: "Envoi...",
+    useRecovery: "Code de secours",
+    backToCode: "Retour au code à 6 chiffres",
+    backupLabel: "Code de secours unique",
+    verifyBtn: "Vérifier",
+    switchAccount: "Changer de compte",
+    outboxHint: "Code e-mail :",
+    locked: "Trop de tentatives. Patientez",
+    demoLink: "Comptes de démo",
+    demoTitle: "Comptes de Démo",
+    demoSub: "Sélectionnez un profil · Mot de passe : sunset-demo",
+    close: "Fermer",
+  },
   en: {
     uniName: "Badji Mokhtar – Annaba University",
     campusTag: "Sidi Amar Campus · Est. 1975",
@@ -366,7 +415,7 @@ export default function LoginPage() {
     <div className="relative z-10 flex min-h-dvh flex-col justify-between overflow-hidden text-white">
 
       {/* ================= TOP HEADER BAR ================= */}
-      <header className="relative z-10 border-b border-white/15 bg-white/[0.04] backdrop-blur-xl backdrop-saturate-150">
+      <header className="relative z-10 border-b border-white/15 bg-white/[0.04] backdrop-blur-xl backdrop-saturate-150 pt-[env(safe-area-inset-top,0px)]">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
           <div className="flex items-center gap-3">
             {!logoError && (
@@ -384,6 +433,15 @@ export default function LoginPage() {
           </div>
 
           <div className="flex items-center rounded-full border border-white/20 bg-white/10 p-0.5 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setLang("fr")}
+              className={`rounded-full px-3 py-1 transition-colors ${
+                lang === "fr" ? "bg-white text-[#052933]" : "text-white/80 hover:text-white"
+              }`}
+            >
+              FR
+            </button>
             <button
               type="button"
               onClick={() => setLang("en")}
@@ -407,11 +465,11 @@ export default function LoginPage() {
       </header>
 
       {/* ================= MAIN UNIFIED COMPOSITION ================= */}
-      <main className={`relative z-10 mx-auto my-auto grid w-full max-w-6xl items-center gap-12 px-5 py-10 sm:px-8 lg:grid-cols-12 transition-all duration-300 ease-out ${
+      <main className={`relative z-10 mx-auto my-auto grid w-full max-w-6xl items-center gap-4 px-4 py-2 sm:px-8 sm:py-10 lg:gap-12 lg:grid-cols-12 justify-center transition-all duration-300 ease-out ${
         authStage === "leaving" ? "opacity-0 scale-[0.97] blur-[3px]" : "opacity-100 scale-100"
       }`}>
         {/* HERO STORY + SIDI AMAR 4-FACULTIES INDEX (6 cols) */}
-        <div className="lg:col-span-6 space-y-8">
+        <div className="order-2 lg:order-1 hidden lg:block lg:col-span-6 space-y-8">
           <div className="space-y-4">
             <h1 className="text-4xl sm:text-5xl font-bold tracking-[-0.03em] text-white">
               {t.heroTitle}
@@ -438,7 +496,11 @@ export default function LoginPage() {
         </div>
 
         {/* INTEGRATED DARK-TEAL GLASS AUTH CONTAINER (6 cols) */}
-        <div className="lg:col-span-6 flex justify-center lg:justify-end">
+        <div className="order-1 lg:order-2 lg:col-span-6 flex flex-col items-center lg:items-end justify-center gap-4">
+          <div data-mobile-brand className="text-center lg:hidden space-y-1">
+            <h1 className="text-2xl font-bold tracking-tight text-white">{t.heroTitle}</h1>
+            <p className="text-xs text-teal-100/80">{t.heroSubtitle}</p>
+          </div>
           <div className="w-full max-w-[400px] rounded-2xl border border-white/20 bg-[#0B5B68]/26 p-7 sm:p-8 shadow-[inset_0_1px_1px_rgba(255,255,255,0.28),0_24px_64px_rgba(2,20,26,0.45)] backdrop-blur-2xl backdrop-saturate-150">
             {authStage !== "idle" && welcomeInfo ? (
               <div className="animate-auth-enter flex min-h-[360px] flex-col items-center justify-center text-center space-y-5">
@@ -578,7 +640,7 @@ export default function LoginPage() {
                     <div>
                       <label className="mb-1.5 block text-xs text-teal-100/80">{t.backupLabel}</label>
                       <input
-                        autoFocus
+                        
                         required
                         dir="ltr"
                         value={recoveryCode}
@@ -632,7 +694,7 @@ export default function LoginPage() {
                   <input
                     type="email"
                     required
-                    autoFocus
+                    
                     dir="ltr"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -749,6 +811,23 @@ export default function LoginPage() {
             )}
               </div>
             </div>
+            <div className="mt-4 flex items-center justify-end border-t border-white/10 pt-3 text-xs">{Capacitor.isNativePlatform() && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cur = localStorage.getItem("ubma_api_origin") || "http://172.20.10.3:8000";
+                    const next = window.prompt("Backend Server URL:", cur);
+                    if (next && next.trim()) {
+                      localStorage.setItem("ubma_api_origin", next.trim());
+                      window.location.reload();
+                    }
+                  }}
+                  className="font-mono text-[10px] text-amber-200 underline underline-offset-2"
+                >
+                  {(demoUsers && demoUsers.length > 0) ? "API OK ✓" : "API Offline · Set IP"}
+                </button>
+              )}
+            </div>
             </>
             )}
           </div>
@@ -756,7 +835,7 @@ export default function LoginPage() {
       </main>
 
       {/* Quiet Bottom Footer with Hidden Demo Accounts Trigger */}
-      <footer className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-4 sm:px-8 text-xs text-teal-100/50">
+      <footer className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-4 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:px-8 text-xs text-teal-100/50">
         <button
           type="button"
           onClick={() => setJuryOpen((v) => !v)}
@@ -764,34 +843,55 @@ export default function LoginPage() {
         >
           {t.demoLink} <span className="font-mono text-[11px] opacity-60 ms-1">⌘.</span>
         </button>
-        <span className="font-mono text-[11px]">univ-annaba.dz</span>
+        <div className="flex items-center gap-2">
+          {Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) && (
+            <button
+              type="button"
+              onClick={() => {
+                const cur = localStorage.getItem("ubma_api_origin") || "http://172.20.10.3:8000";
+                const next = window.prompt("API Server URL:", cur);
+                if (next && next.trim()) {
+                  localStorage.setItem("ubma_api_origin", next.trim());
+                  window.location.reload();
+                }
+              }}
+              className="rounded border border-white/20 px-2 py-0.5 font-mono text-[10px] text-teal-200 hover:bg-white/10"
+            >
+              API IP
+            </button>
+          )}
+          <span className="font-mono text-[11px]">univ-annaba.dz</span>
+        </div>
       </footer>
 
-      {/* ================= DEMO ACCOUNTS MODAL (⌘.) ================= */}
+      {/* ================= DEMO ACCOUNTS MODAL ================= */}
       {juryOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
           onClick={() => setJuryOpen(false)}
         >
           <div
-            className="animate-auth-enter w-full max-w-md rounded-2xl border border-white/20 bg-[#0B5B68]/30 p-6 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.28),0_24px_64px_rgba(2,20,26,0.45)] backdrop-blur-2xl backdrop-saturate-150 space-y-4"
+            className="animate-auth-enter flex flex-col w-full max-w-md max-h-[82dvh] rounded-3xl border border-white/25 bg-[#08202A]/95 text-white shadow-2xl backdrop-blur-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-white/15 pb-3">
+            {/* Sticky Header with Large X Touch Target */}
+            <div className="flex items-center justify-between border-b border-white/15 px-5 py-4 shrink-0">
               <div>
-                <h2 className="text-sm font-semibold text-white">{t.demoTitle}</h2>
-                <p className="text-xs text-teal-100/75">{t.demoSub}</p>
+                <h2 className="text-base font-bold text-white">{t.demoTitle}</h2>
+                <p className="text-xs text-teal-200/80">{t.demoSub}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setJuryOpen(false)}
-                className="rounded-md px-2 py-1 text-xs text-teal-200/75 hover:bg-white/10 hover:text-white transition-colors"
+                className="flex size-9 items-center justify-center rounded-xl bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-all"
+                aria-label={t.close}
               >
-                {t.close}
+                <X className="size-5" />
               </button>
             </div>
 
-            <div className="divide-y divide-white/10">
+            {/* Scrollable Account List */}
+            <div className="flex-1 overflow-y-auto divide-y divide-white/10 px-3 py-2 overscroll-contain">
               {(demoUsers || []).map((u) => (
                 <button
                   key={u.login}
@@ -803,25 +903,36 @@ export default function LoginPage() {
                     setPassword("sunset-demo");
                     loginMut.mutate({ loginStr: u.login, pw: "sunset-demo" });
                   }}
-                  className="flex w-full items-center justify-between py-2.5 px-2.5 text-start rounded-lg hover:bg-white/[0.08] transition-colors"
+                  className="flex w-full items-center justify-between py-2.5 px-3 text-start rounded-xl hover:bg-white/[0.08] active:bg-white/15 transition-colors"
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="rounded border border-teal-300/30 bg-white/10 px-1.5 py-0.5 font-mono text-[11px] font-bold text-teal-200">
+                      <span className="rounded-md border border-teal-300/40 bg-teal-400/20 px-2 py-0.5 font-mono text-[11px] font-bold text-teal-200">
                         {u.role}
                       </span>
-                      <span className="text-xs font-medium text-white">{u.name}</span>
+                      <span className="text-xs font-semibold text-white">{u.name}</span>
                       {u.totp_enabled && (
                         <span className="rounded border border-amber-300/30 bg-amber-400/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
                           2FA
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 font-mono text-[11px] text-teal-100/55">{u.login}</p>
+                    <p className="mt-0.5 font-mono text-[11px] text-teal-100/60">{u.login}</p>
                   </div>
-                  <ArrowRight className="size-3.5 text-teal-200/60" />
+                  <ArrowRight className="size-4 text-teal-200/70" />
                 </button>
               ))}
+            </div>
+
+            {/* Bottom Exit Button */}
+            <div className="border-t border-white/15 p-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setJuryOpen(false)}
+                className="w-full rounded-xl bg-white/15 py-2.5 text-xs font-semibold text-white hover:bg-white/25 active:scale-98 transition-all"
+              >
+                {t.close}
+              </button>
             </div>
           </div>
         </div>

@@ -15,8 +15,8 @@ from app.services.booking import add_audit
 from app.services.search import as_utc
 
 router = APIRouter(prefix="/lab-benches", tags=["lab-benches"])
-ALLOWED_ROLES = {Role.A2, Role.A3, Role.N1, Role.N2, Role.N3, Role.N4}
-CALIBRATION_ROLES = {Role.A3, Role.N1, Role.N2, Role.N3, Role.N4}
+ALLOWED_ROLES = {Role.A2, Role.A3, Role.N1, Role.N2, Role.N3, Role.N4, Role.SUP}
+CALIBRATION_ROLES = {Role.A3, Role.N1, Role.N2, Role.N3, Role.N4, Role.SUP}
 
 
 class BenchBookIn(BaseModel):

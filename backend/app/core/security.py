@@ -1,12 +1,4 @@
-"""Strict CDC v6 RBAC Matrix (Pages 2-3):
-- A1 Étudiant: Book free-use, report breakdown. NO maintenance/room management.
-- A2 Enseignant: Book catch-ups/meetings/exams, report breakdown. NO maintenance/room management.
-- A3 Personnel ATS: Room CRUD (SA-02), validate perimeter bookings, plan/close maintenance.
-- N1 Chef de Département: Dept room management & regular courses priority, resolve conflicts.
-- N2 Faculté: Arbitrate inter-department conflicts, manage faculty rooms.
-- N3 Rectorat: Configure priority rules & auto-confirm rules, global view & central registry.
-- N4 Directeur de Laboratoire: Partial/read-only booking for lab; NO maintenance management.
-"""
+"""Strict CDC v6 RBAC Matrix + Facility, Worker & SUP Super Demo Roles."""
 from enum import Enum
 
 
@@ -18,12 +10,21 @@ class Role(str, Enum):
     N2 = "N2"
     N3 = "N3"
     N4 = "N4"
+    W1 = "W1"
+    FLIB = "FLIB"
+    FSPO = "FSPO"
+    FRES = "FRES"
+    SUP = "SUP"
 
 
-ROOM_MANAGERS = {Role.A3, Role.N1, Role.N2, Role.N3}
-MAINTENANCE_MANAGERS = {Role.A3, Role.N1, Role.N2, Role.N3}
-PRIORITY_ADMINS = {Role.N3}
-ALL_ROLES = {Role.A1, Role.A2, Role.A3, Role.N1, Role.N2, Role.N3, Role.N4}
+ROOM_MANAGERS = {Role.A3, Role.N1, Role.N2, Role.N3, Role.SUP}
+MAINTENANCE_MANAGERS = {Role.A3, Role.N1, Role.N2, Role.N3, Role.W1, Role.SUP}
+FACILITY_MANAGERS = {Role.A3, Role.N1, Role.N2, Role.N3, Role.FLIB, Role.FSPO, Role.FRES, Role.SUP}
+PRIORITY_ADMINS = {Role.N3, Role.SUP}
+ALL_ROLES = {
+    Role.A1, Role.A2, Role.A3, Role.N1, Role.N2, Role.N3, Role.N4,
+    Role.W1, Role.FLIB, Role.FSPO, Role.FRES, Role.SUP,
+}
 
 
 def can_manage_rooms(role: Role) -> bool:
@@ -34,15 +35,29 @@ def can_manage_maintenance(role: Role) -> bool:
     return role in MAINTENANCE_MANAGERS
 
 
+def can_manage_facility(role: Role, kind: str) -> bool:
+    if role in ROOM_MANAGERS:
+        return True
+    return (
+        (kind == "library" and role == Role.FLIB)
+        or (kind == "sports" and role == Role.FSPO)
+        or (kind == "restaurant" and role == Role.FRES)
+    )
+
+
 def can_book_usage(role: Role, usage: str) -> bool:
     if role == Role.A1:
         return usage in ("usage_libre", "evenement", "reunion")
-    if role == Role.N4:
+    if role in (Role.N4, Role.W1):
         return usage in ("reunion", "usage_libre")
+    if role in (Role.FLIB, Role.FSPO, Role.FRES):
+        return usage in ("evenement", "reunion", "usage_libre")
     return role in ALL_ROLES
 
 
 def can_arbitrate(role: Role, cross_department: bool) -> bool:
+    if role == Role.SUP:
+        return True
     if cross_department:
         return role in {Role.N2, Role.N3}
     return role in {Role.A3, Role.N1, Role.N2, Role.N3}

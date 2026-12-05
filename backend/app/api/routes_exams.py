@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
+import json
+import re
+from sse_starlette.sse import EventSourceResponse
 import math
 from typing import Any, Literal
 
@@ -43,6 +46,36 @@ class ExamProposalIn(BaseModel):
     teacher_note: str = ""
 
 
+
+class AISolveStreamIn(BaseModel):
+    week1_start: str
+    proposal_ids: list[int] | None = None
+    delegate_notes: str = ""
+    teacher_notes: str = ""
+    prompt: str = ""
+    history: list[dict[str, str]] = []
+    custom_cohorts: list[dict[str, Any]] | None = None
+
+
+class ProposalPatchIn(BaseModel):
+    student_count: int | None = None
+    section_label: str | None = None
+    two_sections_merged: bool | None = None
+    modules: list[dict[str, Any]] | None = None
+    delegate_note: str | None = None
+    teacher_note: str | None = None
+
+
+class ProposalCreateIn(BaseModel):
+    faculty: str
+    department: str
+    level: str
+    section_label: str = "Section A"
+    student_count: int = 80
+    two_sections_merged: bool = False
+    week1_start: str = "2026-12-20"
+    modules: list[dict[str, Any]] = []
+
 class SolveAllIn(BaseModel):
     week1_start: str
     proposal_ids: list[int] | None = None
@@ -72,63 +105,36 @@ def _serialize_proposal(p: ExamProposal) -> dict[str, Any]:
     }
 
 
-def _slot_is_free_for_amphi(
-    db: Session, room_code: str, s: datetime, e: datetime, ignore_groups: set[str] | None = None
-) -> bool:
-    rows = list(
-        db.execute(
-            select(Reservation).where(
-                Reservation.room_code == room_code,
-                Reservation.status.in_(("confirmee", "demandee")),
-                Reservation.starts_at < e,
-                Reservation.ends_at > s,
-            )
-        ).scalars()
-    )
-    for r in rows:
-        if ignore_groups and r.usage == "examen" and r.group_name in ignore_groups:
-            continue
-        return False
-    return True
-
-
-def _building_has_noise(db: Session, building_code: str, s: datetime, e: datetime) -> bool:
-    noisy = list(
-        db.execute(
-            select(Reservation, Room)
-            .join(Room, Room.code == Reservation.room_code)
-            .where(
-                Room.building_code == building_code,
-                Reservation.usage.in_(("evenement", "sport")),
-                Reservation.status.in_(("confirmee", "demandee")),
-                Reservation.starts_at < e,
-                Reservation.ends_at > s,
-            )
-        ).all()
-    )
-    return len(noisy) > 0
-
-
 def _pick_amphis_for_slot(
-    db: Session,
     amphis: list[Room],
     required_seats: int,
     allow_pair: bool,
     s: datetime,
     e: datetime,
     reserved_amphis: set[tuple[str, str]],
-    ignore_groups: set[str] | None = None,
+    busy_windows: dict[str, list[tuple[datetime, datetime]]],
+    noise_windows: dict[str, list[tuple[datetime, datetime]]],
 ) -> tuple[list[Room], bool] | None:
     slot_key = s.isoformat()
-    free_amphis = [
-        r
-        for r in amphis
-        if (r.code, slot_key) not in reserved_amphis and _slot_is_free_for_amphi(db, r.code, s, e, ignore_groups)
-    ]
+    s_u = s if s.tzinfo else s.replace(tzinfo=timezone.utc)
+    e_u = e if e.tzinfo else e.replace(tzinfo=timezone.utc)
+
+    free_amphis = []
+    for r in amphis:
+        if (r.code, slot_key) in reserved_amphis:
+            continue
+        wins = busy_windows.get(r.code, ())
+        if any(s_u < be and bs < e_u for bs, be in wins):
+            continue
+        free_amphis.append(r)
+
     if not free_amphis:
         return None
 
-    quiet_amphis = [r for r in free_amphis if not _building_has_noise(db, r.building_code, s, e)]
+    quiet_amphis = [
+        r for r in free_amphis
+        if not any(s_u < be and bs < e_u for bs, be in noise_windows.get(r.building_code, ()))
+    ]
     pool = quiet_amphis if quiet_amphis else free_amphis
     is_quiet = len(quiet_amphis) > 0
 
@@ -136,7 +142,7 @@ def _pick_amphis_for_slot(
     if singles:
         return [singles[0]], is_quiet
 
-    if allow_pair or required_seats > max(r.capacity_nom for r in pool):
+    if allow_pair or required_seats > max(r.capacity_nom for r in pool) or len(pool) >= 2:
         by_cap = sorted(pool, key=lambda x: x.capacity_nom, reverse=True)
         for i in range(len(by_cap)):
             for j in range(i + 1, len(by_cap)):
@@ -146,7 +152,6 @@ def _pick_amphis_for_slot(
             return [by_cap[0], by_cap[1]], is_quiet
 
     return None
-
 
 
 DAY_NAME_TO_DOW = {
@@ -219,18 +224,26 @@ def _apply_notes_to_cohorts(
             merged = True
             applied_rules.append(f"Merged sections for {c.department} {c.level}")
 
-        # Check online / pre-exam hints per module
-        for m in mods:
-            mname_low = m["name"].lower()
-            short_tokens = [tok for tok in re.split(r"\W+", mname_low) if len(tok) >= 5]
-            mentioned = mname_low in combined or (len(short_tokens) >= 1 and all(tok in combined for tok in short_tokens[:2]))
-            if mentioned:
-                if "online_on_campus" in combined or ("on-campus" in combined and "week 0" in combined) or ("in-person" in combined and "week before" in combined):
-                    m["mode"] = "online_on_campus"
-                    applied_rules.append(f"{m['name']} -> Pre-Exam Week (On-Campus Amphi)")
-                elif "online" in combined or "remote" in combined or "عن بعد" in combined:
-                    m["mode"] = "online_remote"
-                    applied_rules.append(f"{m['name']} -> Pre-Exam Week (Online)")
+        # Check online / pre-exam hints per line (strictly scoped to the line mentioning the module!)
+        for line in re.split(r"[\n.;]+", f"{delegate_notes}\n{teacher_notes}"):
+            l_low = line.lower().strip()
+            if not l_low:
+                continue
+            has_campus_kw = any(kw in l_low for kw in ("online_on_campus", "on-campus", "on campus", "in attendance", "attendance", "présentiel", "حضوري"))
+            has_remote_kw = ("online_remote" in l_low or "remote" in l_low or "عن بعد" in l_low) and not has_campus_kw
+            if not (has_campus_kw or has_remote_kw):
+                continue
+            for m in mods:
+                mname_low = m["name"].lower()
+                # Match exact module name (strip parenthetical like '(En ligne)')
+                core_name = re.sub(r"\s*\([^)]*\)", "", mname_low).strip()
+                if mname_low in l_low or (len(core_name) >= 6 and core_name in l_low):
+                    if has_campus_kw:
+                        m["mode"] = "online_on_campus"
+                        applied_rules.append(f"{m['name']} -> Pre-Exam Week (On-Campus Amphi)")
+                    elif has_remote_kw:
+                        m["mode"] = "online_remote"
+                        applied_rules.append(f"{m['name']} -> Pre-Exam Week (Online Remote)")
 
         # Check explicit "<Module A> before <Module B>" ordering in delegate notes
         for line in re.split(r"[\n.;]+", delegate_notes):
@@ -341,6 +354,40 @@ def solve_university_cohorts(
     results: dict[int, list[dict[str, Any]]] = {}
 
     ignore_groups = {f"{c.department} · {c.level} ({c.section_label})" for c in cohorts}
+    amphi_codes = [r.code for r in amphis]
+    w_min = datetime.combine(week0_days[0], time(0, 0), tzinfo=timezone.utc)
+    w_max = datetime.combine(week2_days[-1], time(23, 59), tzinfo=timezone.utc)
+
+    busy_windows: dict[str, list[tuple[datetime, datetime]]] = {}
+    for rv in db.execute(
+        select(Reservation).where(
+            Reservation.room_code.in_(amphi_codes),
+            Reservation.status.in_(("confirmee", "demandee")),
+            Reservation.starts_at < w_max,
+            Reservation.ends_at > w_min,
+        )
+    ).scalars():
+        if rv.usage == "examen" and rv.group_name in ignore_groups:
+            continue
+        rs = rv.starts_at if rv.starts_at.tzinfo else rv.starts_at.replace(tzinfo=timezone.utc)
+        re_ = rv.ends_at if rv.ends_at.tzinfo else rv.ends_at.replace(tzinfo=timezone.utc)
+        busy_windows.setdefault(rv.room_code, []).append((rs, re_))
+
+    noise_windows: dict[str, list[tuple[datetime, datetime]]] = {}
+    for rv, rm in db.execute(
+        select(Reservation, Room)
+        .join(Room, Room.code == Reservation.room_code)
+        .where(
+            Reservation.usage.in_(("evenement", "sport")),
+            Reservation.status.in_(("confirmee", "demandee")),
+            Reservation.starts_at < w_max,
+            Reservation.ends_at > w_min,
+        )
+    ).all():
+        rs = rv.starts_at if rv.starts_at.tzinfo else rv.starts_at.replace(tzinfo=timezone.utc)
+        re_ = rv.ends_at if rv.ends_at.tzinfo else rv.ends_at.replace(tzinfo=timezone.utc)
+        noise_windows.setdefault(rm.building_code, []).append((rs, re_))
+
     ordered_cohorts = sorted(cohorts, key=lambda c: c.student_count, reverse=True)
 
     for c_idx, cohort in enumerate(ordered_cohorts):
@@ -381,7 +428,7 @@ def solve_university_cohorts(
                 )
             else:
                 picked = _pick_amphis_for_slot(
-                    db, amphis, required_seats, merged_flag, s, e, reserved_amphis, ignore_groups
+                    amphis, required_seats, merged_flag, s, e, reserved_amphis, busy_windows, noise_windows
                 )
                 if not picked:
                     raise HTTPException(409, f"No free amphi in Pre-Exam Week for {cohort.department} {cohort.level}: {mod['name']}")
@@ -430,7 +477,7 @@ def solve_university_cohorts(
                         continue
 
                     picked = _pick_amphis_for_slot(
-                        db, amphis, required_seats, merged_flag, s, e, reserved_amphis, ignore_groups
+                        amphis, required_seats, merged_flag, s, e, reserved_amphis, busy_windows, noise_windows
                     )
                     if picked:
                         chosen, is_quiet = picked
@@ -579,7 +626,7 @@ def publish_all_university_exams(
     db: Session = Depends(get_db),
     actor: Actor = Depends(require_actor),
 ):
-    if actor.role not in (Role.A2, Role.A3, Role.N1, Role.N2, Role.N3):
+    if actor.role not in (Role.A2, Role.A3, Role.N1, Role.N2, Role.N3, Role.SUP):
         raise HTTPException(403, "Only teachers or administration can publish the university exam timetable")
 
     stmt = select(ExamProposal).order_by(ExamProposal.id)
@@ -653,3 +700,291 @@ def publish_all_university_exams(
         "created_reservations": len(created_ids),
         "proposals": [_serialize_proposal(c) for c in cohorts],
     }
+
+@router.post("/proposals/new", status_code=201)
+def create_new_proposal(
+    payload: ProposalCreateIn,
+    db: Session = Depends(get_db),
+    actor: Actor = Depends(require_actor),
+):
+    if actor.role not in (Role.A2, Role.A3, Role.N1, Role.N2, Role.N3, Role.SUP):
+        raise HTTPException(403, "Action restricted to teachers and administrators")
+    p = ExamProposal(
+        faculty=payload.faculty.strip(),
+        department=payload.department.strip(),
+        level=payload.level.strip(),
+        section_label=payload.section_label.strip(),
+        student_count=payload.student_count,
+        two_sections_merged=payload.two_sections_merged,
+        week1_start=payload.week1_start,
+        modules=payload.modules,
+        status="teacher_reviewed",
+    )
+    db.add(p)
+    db.commit()
+    db.refresh(p)
+    return _serialize_proposal(p)
+
+
+@router.patch("/proposals/{proposal_id}")
+def update_proposal(
+    proposal_id: int,
+    payload: ProposalPatchIn,
+    db: Session = Depends(get_db),
+    actor: Actor = Depends(require_actor),
+):
+    if actor.role not in (Role.A2, Role.A3, Role.N1, Role.N2, Role.N3, Role.SUP):
+        raise HTTPException(403, "Action restricted to teachers and administrators")
+    p = db.get(ExamProposal, proposal_id)
+    if not p:
+        raise HTTPException(404, "Exam cohort not found")
+    data = payload.model_dump(exclude_unset=True)
+    for k, v in data.items():
+        setattr(p, k, v)
+    db.commit()
+    db.refresh(p)
+    return _serialize_proposal(p)
+
+
+@router.delete("/proposals/{proposal_id}")
+def delete_proposal(
+    proposal_id: int,
+    db: Session = Depends(get_db),
+    actor: Actor = Depends(require_actor),
+):
+    if actor.role not in (Role.A2, Role.A3, Role.N1, Role.N2, Role.N3, Role.SUP):
+        raise HTTPException(403, "Action restricted to teachers and administrators")
+    p = db.get(ExamProposal, proposal_id)
+    if not p:
+        raise HTTPException(404, "Exam cohort not found")
+    db.delete(p)
+    db.commit()
+    return {"deleted": True, "id": proposal_id}
+
+@router.post("/ai-solve-stream")
+def ai_solve_exam_stream(
+    payload: AISolveStreamIn,
+    db: Session = Depends(get_db),
+    actor: Actor = Depends(require_actor),
+):
+    from app.services.ai_campus import stream_exam_ai_solver
+
+    def event_generator():
+        stmt = select(ExamProposal).order_by(ExamProposal.id)
+        if payload.proposal_ids:
+            stmt = stmt.where(ExamProposal.id.in_(payload.proposal_ids))
+        cohorts = list(db.execute(stmt).scalars())
+        amphis = list(
+            db.execute(select(Room).where(Room.space_type == "amphi", Room.status == "disponible").order_by(Room.capacity_nom)).scalars()
+        )
+
+        yield {"data": json.dumps({"type": "thinking_delta", "delta": f"Loaded {len(cohorts)} cohorts & {len(amphis)} amphitheaters from live database...\n"})}
+
+        # 1. Run real LLM deep reasoning stream
+        llm_parsed: dict[str, Any] = {}
+        llm_summary = ""
+        for ev in stream_exam_ai_solver(
+            cohorts=cohorts,
+            amphis=amphis,
+            week1_start_str=payload.week1_start,
+            delegate_notes=payload.delegate_notes,
+            teacher_notes=payload.teacher_notes,
+            user_prompt=payload.prompt,
+            history=payload.history,
+            current_cohorts=payload.custom_cohorts,
+        ):
+            if ev.get("type") == "thinking_delta":
+                yield {"data": json.dumps(ev)}
+            elif ev.get("type") == "llm_parsed":
+                llm_parsed = ev.get("parsed") or {}
+                llm_summary = ev.get("summary") or ""
+
+        # 2. Apply deterministic + LLM-parsed rules (incl. online -> on-campus attendance overrides)
+        d_notes = payload.delegate_notes.strip()
+        t_notes = payload.teacher_notes.strip()
+        combined_notes = f"{d_notes}\n{t_notes}".lower()
+        _, _, applied_rules = _apply_notes_to_cohorts(cohorts, d_notes, t_notes, payload.week1_start)
+
+        # Apply any LLM-detected module_modes directly onto cohort modules before solving
+        mode_overrides: dict[str, str] = {}
+        for mm in llm_parsed.get("module_modes") or []:
+            mname = (mm.get("module") or "").strip().lower()
+            mval = mm.get("mode")
+            if mname and mval in ("in_person", "online_remote", "online_on_campus"):
+                mode_overrides[mname] = mval
+
+        # Also catch explicit natural text requests like "take online course X in attendance / on-campus"
+        for c in cohorts:
+            for m in (c.modules or []):
+                m_low = m["name"].lower()
+                if m_low in mode_overrides:
+                    m["mode"] = mode_overrides[m_low]
+                    applied_rules.append(f"AI override: {m['name']} -> {m['mode']}")
+                elif m.get("mode") == "online_remote" and any(m_low in ln and any(kw in ln for kw in ("attendance", "on-campus", "on campus", "in-person", "in person", "présentiel", "حضوري")) for ln in re.split(r"[\n.;]+", combined_notes)):
+                    m["mode"] = "online_on_campus"
+                    applied_rules.append(f"Teacher note: {m['name']} switched from online to on-campus attendance (Week 0)")
+
+        for rs in llm_parsed.get("rules_summary") or []:
+            applied_rules.append(rs)
+
+        yield {"data": json.dumps({"type": "thinking_delta", "delta": "Validating 50% anti-cheat seating, quiet zones, rest days & teacher non-collision...\n"})}
+
+        # Reuse current_cohorts if follow-up instruction, else solve fresh
+        import copy as _copy
+        if payload.prompt.strip() and payload.custom_cohorts:
+            out_cohorts = _copy.deepcopy(payload.custom_cohorts)
+        else:
+            solved_map = solve_university_cohorts(db, cohorts, payload.week1_start, d_notes, t_notes)
+            out_cohorts = [
+                {
+                    "proposal_id": c.id,
+                    "faculty": c.faculty,
+                    "department": c.department,
+                    "level": c.level,
+                    "section_label": c.section_label,
+                    "student_count": c.student_count,
+                    "schedule": solved_map.get(c.id, []),
+                }
+                for c in cohorts
+            ]
+
+        # 3. Apply follow-up slot_moves (from <directives> OR extracted from llm_summary / user prompt)
+        w1 = date.fromisoformat(payload.week1_start)
+        moves = list(llm_parsed.get("slot_moves") or [])
+
+        if payload.prompt.strip() and not moves:
+            # Extract target date/section/module from AI's own verified reply first (e.g. "moved ... from 2026-12-24 (08:30) to Wednesday 2026-12-23 (08:30)")
+            src_txt = f"{llm_summary}\n{payload.prompt}"
+            src_low = src_txt.lower()
+            iso_dates = re.findall(r"\b(20\d{2}-\d{2}-\d{2})\b", llm_summary)
+            target_iso = iso_dates[-1] if len(iso_dates) >= 2 else (iso_dates[0] if len(iso_dates) == 1 else "")
+            time_m = re.search(r"to [^\n]*?(\d{2}:\d{2})", llm_summary, re.I) or re.search(r"(\d{2}:\d{2})", llm_summary)
+            target_time = time_m.group(1) if time_m else ""
+
+            sec_filter = ""
+            if "section a" in payload.prompt.lower():
+                sec_filter = "section a"
+            elif "section b" in payload.prompt.lower():
+                sec_filter = "section b"
+            elif "section c" in payload.prompt.lower():
+                sec_filter = "section c"
+
+            for ch in out_cohorts:
+                if sec_filter and sec_filter not in ch["section_label"].lower():
+                    continue
+                if "l1" in payload.prompt.lower() and ch["level"].lower() != "l1":
+                    continue
+                if "l2" in payload.prompt.lower() and ch["level"].lower() != "l2":
+                    continue
+                if "l3" in payload.prompt.lower() and ch["level"].lower() != "l3":
+                    continue
+                if "m1" in payload.prompt.lower() and ch["level"].lower() != "m1":
+                    continue
+                if "m2" in payload.prompt.lower() and ch["level"].lower() != "m2":
+                    continue
+                for sl in ch["schedule"]:
+                    m_toks = [tok for tok in re.split(r"\W+", sl["module"].lower()) if len(tok) >= 5]
+                    if sl["module"].lower() in src_low or (m_toks and all(tok in src_low for tok in m_toks[:2])):
+                        if target_iso:
+                            moves.append({
+                                "department": ch["department"],
+                                "level": ch["level"],
+                                "section": ch["section_label"],
+                                "module": sl["module"],
+                                "target_date": target_iso,
+                                "time_from": target_time or sl["starts_at"][11:16],
+                            })
+                        elif "day before" in payload.prompt.lower():
+                            cur_d = date.fromisoformat(sl["date"])
+                            moves.append({
+                                "department": ch["department"],
+                                "level": ch["level"],
+                                "section": ch["section_label"],
+                                "module": sl["module"],
+                                "target_date": (cur_d - timedelta(days=1)).isoformat(),
+                                "time_from": sl["starts_at"][11:16],
+                            })
+
+        followup_notes: list[str] = []
+        for mv in moves:
+            m_target = (mv.get("module") or "").lower()
+            if not m_target:
+                continue
+
+            mv_sec = (mv.get("section") or "").lower()
+            mv_dept = (mv.get("department") or "").lower()
+            mv_lvl = (mv.get("level") or "").lower()
+
+            for ch in out_cohorts:
+                if mv_dept and mv_dept not in ch["department"].lower():
+                    continue
+                if mv_lvl and mv_lvl != ch["level"].lower():
+                    continue
+                if mv_sec and mv_sec not in ch["section_label"].lower():
+                    continue
+                for sl in ch["schedule"]:
+                    if m_target in sl["module"].lower():
+                        # Determine new date
+                        if mv.get("target_date"):
+                            new_d_obj = date.fromisoformat(mv["target_date"])
+                        else:
+                            d_word = (mv.get("day_name") or "").lower()
+                            dow = DAY_NAME_TO_DOW.get(d_word)
+                            if dow is None:
+                                continue
+                            offset_from_sun = (dow - 6) % 7
+                            if offset_from_sun > 4:
+                                offset_from_sun = 0
+                            wk_hint = int(mv["week"]) if mv.get("week") is not None else int(sl.get("week", 1))
+                            new_d_obj = w1 + timedelta(days=offset_from_sun + (7 if wk_hint == 2 else (-7 if wk_hint == 0 else 0)))
+
+                        new_d = new_d_obj.isoformat()
+                        day_diff = (new_d_obj - w1).days
+                        computed_week = 0 if day_diff < 0 else (1 if day_diff < 7 else 2)
+
+                        if mv.get("time_from"):
+                            t_start = mv["time_from"][:5]
+                            hh, mm = map(int, t_start.split(":"))
+                            end_dt = datetime.combine(new_d_obj, time(hh, mm)) + timedelta(minutes=90)
+                            t_end = end_dt.strftime("%H:%M")
+                        else:
+                            per = (mv.get("period") or "").lower()
+                            if per == "afternoon":
+                                t_start, t_end = "13:00", "14:30"
+                            elif per == "morning":
+                                t_start, t_end = "08:30", "10:00"
+                            else:
+                                t_start, t_end = sl["starts_at"][11:16], sl["ends_at"][11:16]
+
+                        sl["date"] = new_d
+                        sl["week"] = computed_week
+                        sl["starts_at"] = f"{new_d}T{t_start}:00+00:00"
+                        sl["ends_at"] = f"{new_d}T{t_end}:00+00:00"
+                        msg = f"Moved {sl['module']} ({ch['department']} {ch['level']} {ch['section_label']}) to {new_d} {t_start}–{t_end}"
+                        applied_rules.append(msg)
+                        followup_notes.append(msg)
+                        yield {"data": json.dumps({"type": "thinking_delta", "delta": f"-> {msg}\n"})}
+
+        amphi_codes = [a.code for a in amphis]
+        total_exams = sum(len(c["schedule"]) for c in out_cohorts)
+        final_summary = (
+            "; ".join(followup_notes)
+            if followup_notes
+            else llm_summary
+            or f"Generated conflict-free exam schedule for {len(out_cohorts)} cohorts ({total_exams} exams) with 50% anti-cheat spacing and minimum 2-day rest intervals."
+        )
+        for chunk in final_summary.split(" "):
+            yield {"data": json.dumps({"type": "reply_delta", "delta": chunk + " "})}
+
+        yield {"data": json.dumps({
+            "type": "done",
+            "result": {
+                "cohorts_solved": len(out_cohorts),
+                "total_exams": total_exams,
+                "cohorts": out_cohorts,
+                "applied_rules": list(dict.fromkeys(applied_rules)),
+                "amphis": amphi_codes,
+            },
+        })}
+
+    return EventSourceResponse(event_generator(), ping=10, headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

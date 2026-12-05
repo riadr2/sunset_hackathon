@@ -23,19 +23,66 @@ import { useSession } from "@/stores/session";
 type FilterTab = "active" | "resolved" | "contracts";
 
 const EQUIPMENTS = [
-  { value: "clim", en: "Air Conditioning", ar: "مكيف الهواء" },
-  { value: "vp", en: "Projector (Data Show)", ar: "جهاز العرض (Data Show)" },
-  { value: "tbi", en: "Smartboard (TBI)", ar: "السبورة التفاعلية" },
-  { value: "reseau", en: "Network / Wi-Fi", ar: "الشبكة والإنترنت" },
-  { value: "electricite", en: "Electrical / Lights", ar: "الكهرباء والإنارة" },
-  { value: "sieges", en: "Chairs & Desks", ar: "الكراسي والطاولات" },
+  { value: "clim", fr: "Climatisation", en: "Air Conditioning", ar: "مكيف الهواء" },
+  { value: "vp", fr: "Vidéoprojecteur (VP)", en: "Projector (Data Show)", ar: "جهاز العرض (Data Show)" },
+  { value: "tbi", fr: "Tableau TBI", en: "Smartboard (TBI)", ar: "السبورة التفاعلية" },
+  { value: "reseau", fr: "Réseau / Wi-Fi", en: "Network / Wi-Fi", ar: "الشبكة والإنترنت" },
+  { value: "electricite", fr: "Électricité / Éclairage", en: "Electrical / Lights", ar: "الكهرباء والإنارة" },
+  { value: "sieges", fr: "Chaises & Tables", en: "Chairs & Desks", ar: "الكراسي والطاولات" },
 ];
 
-const EQ_LABELS: Record<string, { en: string; ar: string }> = Object.fromEntries(
-  EQUIPMENTS.map((e) => [e.value, { en: e.en, ar: e.ar }])
+const EQ_LABELS: Record<string, { fr: string; en: string; ar: string }> = Object.fromEntries(
+  EQUIPMENTS.map((e) => [e.value, { fr: e.fr, en: e.en, ar: e.ar }])
 );
 
 const COPY = {
+  fr: {
+    title: "Pannes & Maintenance",
+    sub: "Déclaration mobile avec photo, suivi d'intervention et réception des travaux.",
+    reportBtn: "Déclarer une panne",
+    closeForm: "Annuler",
+    room: "Salle / Local",
+    equipment: "Équipement",
+    urgency: "Urgence",
+    urgencies: [
+      { value: "haute", label: "Haute" },
+      { value: "moyenne", label: "Moyenne" },
+      { value: "basse", label: "Basse" },
+    ],
+    details: "Description de la panne",
+    detailsPh: "ex : Climatiseur en panne et fuite d'eau...",
+    attachPhoto: "Photo (mobile / fichier)",
+    submit: "Envoyer le signalement",
+    submitting: "Envoi...",
+    tabActive: "Tickets ouverts",
+    tabResolved: "Clôturés",
+    tabContracts: "Contrats préventifs",
+    secWaiting: "En attente de planification",
+    secInProgress: "Interventions planifiées / en cours",
+    searchPh: "Rechercher ticket ou salle...",
+    scheduleBtn: "Planifier (MA-02)",
+    startRepairBtn: "Démarrer (+50%)",
+    resolveBtn: "Réceptionner & Clôturer",
+    provider: "Prestataire",
+    date: "Date",
+    time: "Heure",
+    hours: "Durée (h)",
+    quote: "Devis (DA)",
+    budgetCheck: "Validation budgétaire R7 MGx",
+    confirmPlan: "Valider & Verrouiller salle",
+    finalCost: "Coût final (DA)",
+    closeNote: "Note de réception",
+    confirmClose: "Réceptionner & Réouvrir",
+    impactAlert: "Réservations impactées (alternatives proposées)",
+    dueSoon: "Échéance proche",
+    addContract: "Ajouter contrat",
+    subject: "Objet du contrat",
+    freqDays: "Fréquence (jours)",
+    roomsCovered: "Salles couvertes",
+    saveContract: "Enregistrer",
+    noTickets: "Aucun ticket dans cette vue.",
+    steps: ["Déclarée", "Planifiée", "Intervention", "Réception"],
+  },
   en: {
     title: "Fault Desk",
     sub: "Report room equipment issues and track repairs to completion.",
@@ -136,7 +183,7 @@ export default function FaultDeskPage() {
   const qc = useQueryClient();
   const { user, lang } = useSession();
   const t = COPY[lang];
-  const isManager = user ? MANAGER_ROLES.includes(user.role) : false;
+  const isManager = user ? (MANAGER_ROLES.includes(user.role) || user.role === "W1") : false;
 
   const [tab, setTab] = useState<FilterTab>("active");
   const [q, setQ] = useState("");
@@ -242,11 +289,21 @@ export default function FaultDeskPage() {
       if (impacted.length > 0) {
         setImpactReport((prev) => ({ ...prev, [res.ticket.number]: impacted }));
       }
-      toast.success(
-        lang === "ar"
-          ? `تمت جدولة ${res.ticket.number} وقفل القاعة`
-          : `Repair scheduled for ${res.ticket.room_code} — ${res.ticket.room_code} locked for maintenance`
-      );
+      if (res.ticket?.r7_mgx_status === "refus") {
+        toast.error(
+          lang === "fr"
+            ? `Devis refusé par R7 MGx (> 200 000 DA) — révisez le devis`
+            : `Quote refused by R7 MGx (> 200,000 DA) — please revise quote`
+        );
+      } else {
+        toast.success(
+          lang === "ar"
+            ? `تمت جدولة ${res.ticket.number} وقفل القاعة`
+            : lang === "fr"
+            ? `Intervention ${res.ticket.number} planifiée — ${res.ticket.room_code} verrouillée`
+            : `Repair scheduled for ${res.ticket.room_code} — ${res.ticket.room_code} locked for maintenance`
+        );
+      }
       setExpandedTicket(null);
       void qc.invalidateQueries({ queryKey: ticketKeys.all });
       void qc.invalidateQueries({ queryKey: roomKeys.all });
@@ -334,9 +391,17 @@ export default function FaultDeskPage() {
 
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono font-bold text-white">{tk.number}</span>
                 <span className="rounded-md bg-white/15 px-2 py-0.5 font-mono font-bold text-teal-200">
                   {tk.room_code}
                 </span>
+                {tk.r7_mgx_status !== "none" && (
+                  <span className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                    tk.r7_mgx_status === "accord" ? "bg-emerald-500/25 text-emerald-200" : "bg-rose-500/30 text-rose-200"
+                  }`}>
+                    R7 MGx: {tk.r7_mgx_status}
+                  </span>
+                )}
                 <span className="text-[11px] text-white/65">{fmtDate(tk.created_at)}</span>
                 {eqText && <span className="text-[11px] text-white/75">· {eqText}</span>}
                 <span
@@ -368,6 +433,17 @@ export default function FaultDeskPage() {
           )}
         </div>
 
+        {/* MA-03 Progress % Bar */}
+        <div className="space-y-1">
+          <div className="flex justify-between font-mono text-[10px] text-white/75">
+            <span>{lang === "fr" ? "Avancement travaux" : "Progress"}</span>
+            <span>{tk.progress}%</span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div className="h-full bg-gradient-to-r from-teal-400 to-emerald-300 transition-all" style={{ width: `${tk.progress}%` }} />
+          </div>
+        </div>
+
         {/* Bottom Stepper + Inline Manager Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/12 pt-3">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -393,7 +469,7 @@ export default function FaultDeskPage() {
                     title={stepTime ? fmtDateTime(stepTime) : ""}
                   >
                     {isDone && <CheckCircle2 className="size-3" />}
-                    <span>{label}</span>
+                    <span>{label}{stepTime ? ` (${stepTime.slice(11, 16)})` : ""}</span>
                   </span>
                   {idx < 3 && <ChevronRight className="size-3 text-white/25 rtl:rotate-180" />}
                 </div>
@@ -420,6 +496,16 @@ export default function FaultDeskPage() {
                   className="rounded-xl bg-teal-300 px-3.5 py-1.5 font-semibold text-[#041D24] hover:bg-teal-200"
                 >
                   {t.startRepairBtn}
+                </button>
+              )}
+
+              {tk.status === "in_progress" && tk.progress < 100 && (
+                <button
+                  type="button"
+                  onClick={() => progressMut.mutate({ number: tk.number, progress: Math.min(100, tk.progress + 25) })}
+                  className="rounded-xl border border-white/25 bg-white/10 px-3 py-1.5 font-semibold text-white hover:bg-white/20"
+                >
+                  +25%
                 </button>
               )}
 
@@ -581,7 +667,6 @@ export default function FaultDeskPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{t.title}</h1>
-          <p className="text-xs text-white/70">{t.sub}</p>
         </div>
 
         <button
@@ -624,7 +709,7 @@ export default function FaultDeskPage() {
                 onChange={setEquipment}
                 options={EQUIPMENTS.map((eq) => ({
                   value: eq.value,
-                  label: lang === "ar" ? eq.ar : eq.en,
+                  label: eq[lang],
                 }))}
               />
             </div>

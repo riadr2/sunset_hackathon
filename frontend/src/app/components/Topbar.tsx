@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Mail, Menu, Shield, Smartphone, Sparkles, X } from "lucide-react";
-import { useEffect } from "react";
-import { CopilotDrawer } from "@/shared/ui/CopilotDrawer";
-import { useState } from "react";
+import { InstallAppModal } from "@/shared/ui/InstallAppModal";
+import { CampusSiriModal } from "@/shared/ui/CampusSiriModal";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 
 import { SecurityVaultModal } from "@/features/auth/SecurityVaultModal";
@@ -26,6 +26,11 @@ const ROUTE_TITLES: Record<string, string> = {
   "/lab-benches": "navBenches",
   "/energy": "navEnergy",
   "/vault": "navVault",
+  "/override": "navOverride",
+  "/patrimoine-oublie": "navForgotten",
+  "/utilities-safety": "navUtilitiesSafety",
+  "/demo-lab": "navDemoLab",
+  "/profile": "navProfile",
 };
 
 export function Topbar() {
@@ -35,11 +40,23 @@ export function Topbar() {
   const setMobileOpen = useSidebar((s) => s.setMobileOpen);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+
+  useEffect(() => {
+    const handler = (e: any) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
   const [vaultOpen, setVaultOpen] = useState(false);
-  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [siriOpen, setSiriOpen] = useState(false);
+  const siriTriggerRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") { e.preventDefault(); setCopilotOpen((v) => !v); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") { e.preventDefault(); setSiriOpen((v) => !v); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -71,8 +88,8 @@ export function Topbar() {
 
   return (
     <>
-      <header className="sticky top-3 lg:top-4 z-30 flex h-14 w-full items-center justify-between rounded-2xl border border-white/25 bg-white/[0.15] px-4 shadow-[inset_0_1px_1px_rgba(255,255,255,0.38),0_12px_32px_rgba(0,0,0,0.2)] backdrop-blur-2xl backdrop-saturate-150 lg:px-6">
-        <div className="flex items-center gap-3">
+      <header className="sticky top-[calc(env(safe-area-inset-top,0px)+0.5rem)] lg:top-4 z-30 flex h-14 w-full items-center justify-between rounded-2xl border border-white/25 bg-white/[0.15] px-4 shadow-[inset_0_1px_1px_rgba(255,255,255,0.38),0_12px_32px_rgba(0,0,0,0.2)] backdrop-blur-2xl backdrop-saturate-150 lg:px-6">
+        <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
@@ -82,18 +99,27 @@ export function Topbar() {
             <Menu className="size-4" />
           </button>
 
-          <h2 className="text-sm sm:text-base font-semibold tracking-tight text-white">
+          <h2 className="min-w-0 truncate text-sm sm:text-base font-semibold tracking-tight text-white">
             {tr(lang, titleKey)}
           </h2>
         </div>
 
         <div className="flex items-center gap-2.5">
-          <div className="flex items-center rounded-full border border-white/15 bg-white/[0.06] p-0.5 text-xs font-semibold">
+          <div className="flex items-center rounded-full border border-white/15 bg-white/[0.06] p-0.5 text-[11px] font-semibold shrink-0">
+            <button
+              type="button"
+              onClick={() => setLang("fr")}
+              className={`rounded-full px-2 py-1 transition-colors ${
+                lang === "fr" ? "bg-white text-[#052933]" : "text-slate-200 hover:text-white"
+              }`}
+            >
+              FR
+            </button>
             <button
               type="button"
               onClick={() => setLang("en")}
-              className={`rounded-full px-2.5 py-1 transition-colors ${
-                lang === "en" ? "bg-white text-[#052933]" : "text-slate-300 hover:text-white"
+              className={`rounded-full px-2 py-1 transition-colors ${
+                lang === "en" ? "bg-white text-[#052933]" : "text-slate-200 hover:text-white"
               }`}
             >
               EN
@@ -101,23 +127,37 @@ export function Topbar() {
             <button
               type="button"
               onClick={() => setLang("ar")}
-              className={`rounded-full px-2.5 py-1 transition-colors ${
-                lang === "ar" ? "bg-white text-[#052933]" : "text-slate-300 hover:text-white"
+              className={`rounded-full px-2 py-1 transition-colors ${
+                lang === "ar" ? "bg-white text-[#052933]" : "text-slate-200 hover:text-white"
               }`}
             >
               العربية
             </button>
           </div>
 
+          <div className="relative">
+          <button
+            ref={siriTriggerRef}
+            type="button"
+            onClick={() => setSiriOpen((v) => !v)}
+            className="siri-ring relative inline-flex items-center gap-2 rounded-full bg-white/[0.12] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.22] transition-all shadow-[inset_0_1px_1px_rgba(255,255,255,0.4)]"
+            title="UBMA AI"
+          >
+            <Sparkles className="size-3.5 text-teal-200" />
+            <span className="hidden sm:inline">UBMA AI</span>
+          </button>
+          <CampusSiriModal open={siriOpen} onClose={() => setSiriOpen(false)} triggerRef={siriTriggerRef} />
+        </div>
           <button
             type="button"
-            onClick={() => setCopilotOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-teal-300/35 bg-teal-400/15 px-3 py-1.5 text-xs font-semibold text-teal-100 hover:bg-teal-400/25 transition-colors"
-            title="Campus AI Copilot (⌘J)"
+            onClick={() => setInstallOpen(true)}
+            className="rounded-full border border-white/15 bg-white/[0.06] p-2 text-teal-200 hover:bg-white/15 hover:text-white transition-colors"
+            title="Installer l'application mobile (iOS & Android)"
+            aria-label="Install App"
           >
-            <Sparkles className="size-3.5" />
-            <span className="hidden sm:inline">AI Copilot</span>
+            <Smartphone className="size-4" />
           </button>
+
           <button
             type="button"
             onClick={() => setVaultOpen(true)}
@@ -145,7 +185,8 @@ export function Topbar() {
       </header>
 
       {vaultOpen && <SecurityVaultModal onClose={() => setVaultOpen(false)} />}
-      <CopilotDrawer open={copilotOpen} onClose={() => setCopilotOpen(false)} />
+      <InstallAppModal open={installOpen} onClose={() => setInstallOpen(false)} deferredPrompt={deferredPrompt} />
+      
 
       {drawerOpen && (
         <div
@@ -153,7 +194,7 @@ export function Topbar() {
           onClick={() => setDrawerOpen(false)}
         >
           <div
-            className="flex h-full w-full max-w-md flex-col border-s border-white/25 bg-[#12161D]/72 text-white shadow-[inset_1px_0_1px_rgba(255,255,255,0.25),-20px_0_60px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
+            className="flex h-[100dvh] w-full sm:max-w-md flex-col border-s border-white/25 bg-[#081A24]/95 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] text-white shadow-[inset_1px_0_1px_rgba(255,255,255,0.25),-20px_0_60px_rgba(0,0,0,0.6)] backdrop-blur-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/15 p-5">
@@ -164,17 +205,17 @@ export function Topbar() {
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                className="rounded-lg p-1 text-teal-200/70 hover:bg-white/10 hover:text-white"
+                className="flex size-9 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/20"
               >
                 <X className="size-4" />
               </button>
             </div>
 
-            <div className="flex border-b border-white/15 bg-black/15 px-3 text-xs">
+            <div className="flex border-b border-white/15 bg-black/25 px-2 text-[11px]">
               <button
                 type="button"
                 onClick={() => setDrawerTab("notif")}
-                className={`flex items-center gap-1.5 border-b-2 px-3 py-3 font-medium ${
+                className={`flex items-center gap-1.5 border-b-2 flex-1 justify-center px-2 py-3 font-medium ${
                   drawerTab === "notif" ? "border-teal-300 text-white" : "border-transparent text-teal-200/60"
                 }`}
               >
@@ -183,7 +224,7 @@ export function Topbar() {
               <button
                 type="button"
                 onClick={() => setDrawerTab("email")}
-                className={`flex items-center gap-1.5 border-b-2 px-3 py-3 font-medium ${
+                className={`flex items-center gap-1.5 border-b-2 flex-1 justify-center px-2 py-3 font-medium ${
                   drawerTab === "email" ? "border-teal-300 text-white" : "border-transparent text-teal-200/60"
                 }`}
               >
@@ -192,7 +233,7 @@ export function Topbar() {
               <button
                 type="button"
                 onClick={() => setDrawerTab("sms")}
-                className={`flex items-center gap-1.5 border-b-2 px-3 py-3 font-medium ${
+                className={`flex items-center gap-1.5 border-b-2 flex-1 justify-center px-2 py-3 font-medium ${
                   drawerTab === "sms" ? "border-teal-300 text-white" : "border-transparent text-teal-200/60"
                 }`}
               >

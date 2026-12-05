@@ -26,6 +26,7 @@ class RoomOut(BaseModel):
     status: str
     surface_m2: int
     built_year: int
+    software_tags: str = ""
     active_tickets_count: int = 0
     total_maintenance_cost_dzd: int = 0
     updated_at: datetime | None = None
@@ -47,6 +48,7 @@ class RoomCreate(BaseModel):
     status: RoomStatus = "disponible"
     surface_m2: int = Field(default=50, ge=0)
     built_year: int = Field(default=2010, ge=1950, le=2030)
+    software_tags: str = ""
 
     @model_validator(mode="after")
     def _check_caps(self):
@@ -70,6 +72,7 @@ class RoomPatch(BaseModel):
     status: RoomStatus | None = None
     surface_m2: int | None = Field(default=None, ge=0)
     built_year: int | None = Field(default=None, ge=1950, le=2030)
+    software_tags: str | None = None
 
 
 class BuildingUnitOut(BaseModel):
@@ -81,6 +84,7 @@ class BuildingUnitOut(BaseModel):
     floors: int
     surface_m2: int
     built_year: int
+    software_tags: str = ""
     condition_state: str
     estimated_value_dzd: int
     affectation: str

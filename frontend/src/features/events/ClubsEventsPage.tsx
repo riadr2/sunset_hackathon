@@ -42,6 +42,45 @@ const EQUIPMENTS = [
 ];
 
 const COPY = {
+  fr: {
+    title: "Clubs & Manifestations Scientifiques",
+    sub: "Colloques, séminaires, soutenances et activités étudiantes à Sidi Amar.",
+    newBtn: "Demander une salle",
+    closeForm: "Annuler",
+    tabUpcoming: "À venir",
+    tabMine: "Mes demandes",
+    tabApprovals: "En attente de validation",
+    searchPh: "Rechercher événement, club ou salle...",
+    evTitle: "Titre de l'événement",
+    evTitlePh: "ex : Journée Open Source · Atelier IA",
+    category: "Catégorie",
+    organizer: "Club / Organisateur",
+    organizerPh: "ex : Club Scientifique Info",
+    attendees: "Participants attendus",
+    date: "Date",
+    start: "Début",
+    duration: "Durée (min)",
+    venue: "Choisir une salle disponible",
+    noVenue: "Aucune salle libre ne correspond — ajustez le créneau ou la capacité.",
+    submit: "Soumettre la demande",
+    submitting: "Envoi...",
+    detailsBtn: "Lieu & Pass QR",
+    hideDetails: "Masquer",
+    approve: "Confirmer",
+    decline: "Refuser",
+    declineReason: "Motif du refus...",
+    confirmDecline: "Confirmer le refus",
+    cancelReq: "Annuler",
+    statusConfirmed: "Confirmée",
+    statusPending: "Demandée",
+    statusArbitrage: "En arbitrage",
+    statusDeclined: "Refusée",
+    statusCancelled: "Annulée",
+    seats: "places",
+    noEvents: "Aucune manifestation dans cette vue.",
+    qrLabel: "Pass QR Accès",
+    doorDisplay: "Écran porte",
+  },
   en: {
     title: "Clubs & Events",
     sub: "Campus seminars, hackathons, thesis defenses, and student club venues across Sidi Amar.",
@@ -156,7 +195,7 @@ export default function ClubsEventsPage() {
   // Fetch all reservations & extract events
   const { data: allReservations, isLoading } = useQuery({
     queryKey: reservationKeys.list({ eventsView: true }),
-    queryFn: () => api.reservations(),
+    queryFn: () => api.reservations({ usage: "evenement" }),
     refetchInterval: 15_000,
   });
 
@@ -324,7 +363,6 @@ export default function ClubsEventsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{t.title}</h1>
-          <p className="text-xs text-white/70">{t.sub}</p>
         </div>
 
         {canBookEvent && (
@@ -632,7 +670,7 @@ export default function ClubsEventsPage() {
                 {isDeclining && (
                   <div className="animate-auth-enter flex flex-wrap items-center gap-2 rounded-xl border border-rose-300/30 bg-black/25 p-3">
                     <input
-                      autoFocus
+                     
                       value={declineMotif}
                       onChange={(e) => setDeclineMotif(e.target.value)}
                       placeholder={t.declineReason}

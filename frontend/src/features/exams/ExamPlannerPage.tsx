@@ -1,18 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Bot,
   CheckCircle2,
+  ChevronDown,
   Edit3,
   GraduationCap,
   Laptop,
   MessageSquare,
   Moon,
   Printer,
+  Send,
   Sparkles,
   Users,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { api } from "@/shared/lib/api-client";
 import { fmtDate, fmtTime } from "@/shared/lib/format";
 import { reservationKeys } from "@/shared/lib/query-keys";
 import { GlassSelect } from "@/shared/ui/GlassSelect";
@@ -37,8 +41,50 @@ const TIME_SLOTS = [
 ];
 
 const COPY = {
+  fr: {
+    title: "Planificateur d'Examens",
+    sub: "Consultez l'emploi du temps des examens par filière ou générez le planning global.",
+    tabScheduled: "Examens planifiés",
+    tabBuilder: "Générer le planning",
+    field: "Filière / Département",
+    year: "Niveau",
+    section: "Section",
+    printTimetable: "Imprimer",
+    week0Title: "Semaine pré-examens",
+    week1Title: "Semaine d'examens 1",
+    week2Title: "Semaine d'examens 2",
+    restDay: "Repos",
+    noExamSlot: "—",
+    onlineTag: "En ligne",
+    onlineCampusTag: "En ligne · Sur site",
+    printSheet: "Fiche porte",
+    noScheduleYet: "Aucun planning d'examen publié pour cette filière.",
+    delegateBoxTitle: "Notes des Délégués",
+    delegateBoxSub: "Préférences d'ordre des épreuves ou modules en ligne.",
+    delegatePh: "ex : Informatique L3 : mettre Systèmes Temps Réels avant Sécurité.",
+    teacherBoxTitle: "Contraintes Enseignants & Départements",
+    teacherBoxSub: "Indisponibilités des enseignants ou consignes spéciales.",
+    teacherPh: "ex : Khadir Mohamed Tarek indisponible lundi matin.",
+    week1Start: "Début Semaine 1 (Dimanche)",
+    solveAll: "Résoudre toute l'université",
+    solvingSteps: [
+      "Analyse des notes délégués & enseignants...",
+      "Répartition sur les amphithéâtres...",
+      "Vérification jours de repos & zones calmes...",
+    ],
+    publishAll: "Publier & Verrouiller les Amphis",
+    publishing: "Publication...",
+    editNotes: "Modifier les notes",
+    inspectField: "Inspecter une filière",
+    clickToEdit: "Cliquez sur une épreuve pour ajuster date, heure ou amphithéâtre",
+    editSlotTitle: "Modifier le créneau d'examen",
+    closeEdit: "Terminer",
+    students: "étudiants",
+    posterTitle: "AFFICHAGE PORTE EXAMEN — UBMA SIDI AMAR",
+    posterRules: "Espacement anti-triche 50% · Carte d'étudiant obligatoire",
+  },
   en: {
-    title: "Exam & Defense Planner",
+    title: "Exam Planner",
     sub: "View your rendered field & section exam timetable, or solve the university-wide exam schedule.",
     tabScheduled: "Scheduled Exams",
     tabBuilder: "Create Exam Timetable",
@@ -82,7 +128,7 @@ const COPY = {
     posterRules: "50% Anti-Cheat Spacing Enforced · Student ID Required · Phones Off",
   },
   ar: {
-    title: "تنظيم الامتحانات والمناقشات",
+    title: "مخطط الامتحانات",
     sub: "اعرض جدول امتحانات تخصصك وسنتك وفوجك، أو ولّد رزنامة الامتحانات لكامل الجامعة دفعة واحدة.",
     tabScheduled: "جدول الامتحانات",
     tabBuilder: "إنشاء جدول الامتحانات",
@@ -137,7 +183,7 @@ export default function ExamPlannerPage() {
   const qc = useQueryClient();
   const { user, lang } = useSession();
   const t = COPY[lang];
-  const canPublish = user ? ["A2", "A3", "N1", "N2", "N3"].includes(user.role) : false;
+  const canPublish = user ? ["A2", "A3", "N1", "N2", "N3", "SUP"].includes(user.role) : false;
 
   const [tab, setTab] = useState<ExamTab>("scheduled");
   const [selDept, setSelDept] = useState("Informatique");
@@ -151,7 +197,19 @@ export default function ExamPlannerPage() {
   const [globalSolved, setGlobalSolved] = useState<any | null>(null);
   const [draftCohortId, setDraftCohortId] = useState<number | null>(null);
   const [editingSlot, setEditingSlot] = useState<{ cohortId: number; index: number } | null>(null);
-  const [aiPhase, setAiPhase] = useState<number | null>(null);
+  const [aiThinkingText, setAiThinkingText] = useState("");
+  const [aiExplanation, setAiExplanation] = useState("");
+  const [aiHistory, setAiHistory] = useState<{ role: string; content: string }[]>([]);
+  const [thinkingOpen, setThinkingOpen] = useState(true);
+  const [followupPrompt, setFollowupPrompt] = useState("");
+  const [isSolvingAI, setIsSolvingAI] = useState(false);
+  const examThinkScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (examThinkScrollRef.current) {
+      examThinkScrollRef.current.scrollTop = examThinkScrollRef.current.scrollHeight;
+    }
+  }, [aiThinkingText, isSolvingAI]);
 
   const { data: proposals = [] } = useQuery({
     queryKey: ["exam-proposals"],
@@ -197,50 +255,55 @@ export default function ExamPlannerPage() {
     [proposals, selDept, selLevel, selSection]
   );
 
-  const solveAllMut = useMutation({
-    mutationFn: async () => {
-      setAiPhase(0);
-      const t1 = window.setTimeout(() => setAiPhase(1), 450);
-      const t2 = window.setTimeout(() => setAiPhase(2), 950);
+  const runAiSolver = async (customPrompt = "") => {
+    setIsSolvingAI(true);
+    setAiThinkingText("");
+    setAiExplanation("");
+    setThinkingOpen(true);
 
-      const [res] = await Promise.all([
-        fetch("/api/v1/exams/solve-all", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            week1_start: globalWeek1,
-            delegate_notes: delegateNotes,
-            teacher_notes: teacherNotes,
-          }),
-        }),
-        new Promise((r) => window.setTimeout(r, 1450)),
-      ]);
-
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      setAiPhase(null);
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Could not solve university timetable");
-      }
-      return res.json();
-    },
-    onSuccess: (d) => {
-      setGlobalSolved(d);
-      setDraftCohortId(d.cohorts[0]?.proposal_id ?? null);
-      setEditingSlot(null);
-      toast.success(
-        lang === "ar"
-          ? `تم توليد جدول الجامعة لـ ${d.cohorts_solved} تخصصاً!`
-          : `Generated timetables for all ${d.cohorts_solved} university cohorts!`
+    let fullSummary = "";
+    try {
+      await api.aiSolveExamsStream(
+        {
+          week1_start: globalWeek1,
+          delegate_notes: delegateNotes,
+          teacher_notes: teacherNotes,
+          prompt: customPrompt,
+          history: aiHistory,
+          custom_cohorts: globalSolved?.cohorts ?? undefined,
+        },
+        (ev) => {
+          if (ev.type === "thinking_delta") {
+            setAiThinkingText((prev) => prev + ev.delta);
+          } else if (ev.type === "reply_delta") {
+            fullSummary += ev.delta;
+            setAiExplanation((prev) => prev + ev.delta);
+          } else if (ev.type === "done" && ev.result) {
+            setGlobalSolved(ev.result);
+            setDraftCohortId(ev.result.cohorts[0]?.proposal_id ?? null);
+            setEditingSlot(null);
+            if (customPrompt) {
+              setAiHistory((h) => [
+                ...h.slice(-4),
+                { role: "user", content: customPrompt },
+                { role: "assistant", content: fullSummary.trim() },
+              ]);
+            }
+            setFollowupPrompt("");
+            toast.success(
+              lang === "ar"
+                ? `تم توليد جدول الامتحانات لـ ${ev.result.cohorts_solved} تخصص!`
+                : `AI generated schedule for all ${ev.result.cohorts_solved} university cohorts!`
+            );
+          }
+        }
       );
-    },
-    onError: (err: any) => {
-      setAiPhase(null);
-      toast.error(err.message);
-    },
-  });
+    } catch (err: any) {
+      toast.error(err.message || "AI Exam Solver failed");
+    } finally {
+      setIsSolvingAI(false);
+    }
+  };
 
   const publishAllMut = useMutation({
     mutationFn: async () => {
@@ -401,7 +464,7 @@ export default function ExamPlannerPage() {
       ? activeDraftCohort.schedule[editingSlot.index]
       : null;
 
-  const isSolving = aiPhase !== null || solveAllMut.isPending;
+  const isSolving = isSolvingAI;
 
   return (
     <div className="space-y-5 pb-12">
@@ -409,7 +472,6 @@ export default function ExamPlannerPage() {
       <div className="flex flex-wrap items-center justify-between gap-4 print:hidden">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{t.title}</h1>
-          <p className="text-xs text-white/70">{t.sub}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-white/20 bg-white/[0.10] p-1 backdrop-blur-2xl text-xs">
@@ -659,7 +721,7 @@ export default function ExamPlannerPage() {
                     <div className="flex items-center gap-3 text-xs font-medium text-white">
                       <Sparkles className="size-4 shrink-0 text-teal-200 animate-pulse" />
                       <span className="size-2 shrink-0 rounded-full bg-teal-300 animate-ping" />
-                      <span>{t.solvingSteps[aiPhase ?? 0]}</span>
+                      <span>{lang === "ar" ? "الذكاء الاصطناعي يحلل الملاحظات ويبني الجدول..." : "AI is analyzing notes & solving university timetable..."}</span>
                     </div>
                     <span className="font-mono text-[11px] text-teal-200/80">UBMA AI</span>
                   </div>
@@ -678,7 +740,7 @@ export default function ExamPlannerPage() {
 
                     <button
                       type="button"
-                      onClick={() => solveAllMut.mutate()}
+                      onClick={() => runAiSolver()}
                       className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-xs font-semibold text-[#0B141A] transition-colors hover:bg-slate-200"
                     >
                       <Sparkles className="size-4 text-teal-700" />
@@ -688,6 +750,43 @@ export default function ExamPlannerPage() {
                 )}
               </div>
             </>
+          )}
+
+          {(aiThinkingText || aiExplanation || isSolvingAI) && (
+            <div className="animate-auth-enter rounded-2xl border border-white/25 bg-white/[0.13] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.34),0_20px_50px_rgba(0,0,0,0.22)] backdrop-blur-2xl space-y-3">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setThinkingOpen((v) => !v)}
+                  className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-teal-200 hover:text-white transition-colors"
+                >
+                  <Sparkles className={`size-3.5 ${isSolvingAI ? "animate-spin" : ""}`} />
+                  <span>{isSolvingAI ? "AI Reasoning Live..." : "AI Reasoning Chain-of-Thought"}</span>
+                  <ChevronDown className={`size-3.5 transition-transform ${thinkingOpen ? "rotate-180" : ""}`} />
+                </button>
+                {isSolvingAI && (
+                  <span className="flex items-center gap-1.5 font-mono text-[10px] text-teal-200">
+                    <span className="size-2 rounded-full bg-teal-300 animate-ping" /> Streaming live
+                  </span>
+                )}
+              </div>
+
+              {thinkingOpen && (
+                <div
+                  ref={examThinkScrollRef}
+                  className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl border border-white/15 bg-white/[0.06] p-3.5 font-mono text-[11px] leading-relaxed text-white/90 scroll-smooth"
+                >
+                  {aiThinkingText || "Connecting to UBMA Exam AI..."}
+                </div>
+              )}
+
+              {aiExplanation && (
+                <div className="rounded-xl border border-white/20 bg-white/[0.08] p-3.5 text-xs text-white leading-relaxed">
+                  <strong className="text-teal-200 block mb-1">AI Decision Summary:</strong>
+                  {aiExplanation}
+                </div>
+              )}
+            </div>
           )}
 
           {/* After solved: Clean review & edit canvas + Publish & Lock All Amphis */}
@@ -718,14 +817,35 @@ export default function ExamPlannerPage() {
                 )}
               </div>
 
-              {globalSolved.applied_rules?.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-teal-300/35 bg-teal-500/15 px-4 py-2.5 text-[11px] text-teal-100">
-                  {globalSolved.applied_rules.map((r: string, i: number) => (
-                    <span key={i} className="rounded-full bg-white/10 px-2.5 py-0.5 font-medium">
-                      ✓ {r}
-                    </span>
-                  ))}
-                </div>
+              {!isSolvingAI && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!followupPrompt.trim()) return;
+                    runAiSolver(followupPrompt.trim());
+                  }}
+                  className="siri-ring relative flex items-center gap-2 rounded-2xl border border-white/25 bg-white/[0.14] p-2 shadow-[inset_0_1px_1px_rgba(255,255,255,0.34)] backdrop-blur-2xl"
+                >
+                  <Bot className="size-4 text-teal-200 shrink-0 ms-2" />
+                  <input
+                    value={followupPrompt}
+                    onChange={(e) => setFollowupPrompt(e.target.value)}
+                    placeholder={
+                      lang === "ar"
+                        ? "اطلب تعديلاً من الذكاء الاصطناعي (مثال: 'انقل امتحان التشفير إلى الخميس بعد الظهر')..."
+                        : "Ask AI to revise (e.g. 'Move Cryptographie to Thursday afternoon')..."
+                    }
+                    className="flex-1 bg-transparent px-2 text-xs text-white placeholder:text-white/45 outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!followupPrompt.trim()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 font-semibold text-[#0B141A] hover:bg-slate-200 disabled:opacity-40"
+                  >
+                    <span>{lang === "ar" ? "تعديل بالذكاء الاصطناعي" : "Instruct AI"}</span>
+                    <Send className="size-3.5" />
+                  </button>
+                </form>
               )}
 
               <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/20 bg-white/[0.12] p-4 backdrop-blur-2xl">

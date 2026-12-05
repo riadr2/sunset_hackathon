@@ -1,7 +1,9 @@
 """M2 Reservation Engine — RE-01..07, W1, W3, AP-02."""
 from __future__ import annotations
 
+from email.message import EmailMessage
 import secrets
+import smtplib
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -11,6 +13,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.auth import Actor
+from app.core.config import settings
 from app.core.security import Role, can_arbitrate, can_book_usage
 from app.models import AuditEntry, DemoUser, Notification, PriorityRule, Reservation, Room
 from app.services.search import as_utc
@@ -56,9 +59,20 @@ def _auto_confirm(pmap: dict[str, PriorityRule], usage: str) -> bool:
 
 
 def notify_all_channels(db: Session, login: str, subject: str, body: str, link: str = "") -> None:
-    """Page 8 + RE-06: In-app (mandatory) + Email test outbox + Simulated SMS log."""
+    """Page 8 + RE-06: In-app (mandatory) + Email test outbox/SMTP + Simulated SMS log."""
     for ch in ("in_app", "email", "sms"):
         db.add(Notification(login=login, channel=ch, subject=subject, body=body, link=link))
+    if settings.smtp_host:
+        try:
+            msg = EmailMessage()
+            msg["Subject"] = subject
+            msg["From"] = "r13-sunset@univ-annaba.dz"
+            msg["To"] = login
+            msg.set_content(body)
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=1.0) as s:
+                s.send_message(msg)
+        except Exception:
+            pass
 
 
 def add_audit(db: Session, actor_login: str, actor_role: str, action: str, entity: str, entity_id: str, detail: str = "") -> None:
@@ -185,6 +199,12 @@ def create_reservation(
     room = db.execute(select(Room).where(Room.code == room_code)).scalar_one_or_none()
     if not room:
         raise BookingError(404, f"Salle {room_code} inconnue")
+
+    if actor.role == Role.N4 and room.space_type not in ("labo", "tp") and room.department != actor.department:
+        raise BookingError(
+            403,
+            f"Acces partiel N4 : reservation limitee aux laboratoires ou au departement {actor.department}",
+        )
 
     # RE-01: Capacity limit check
     if effectif > room.capacity_max:
@@ -446,6 +466,7 @@ def create_series(
     series_id = secrets.token_hex(6).upper()
     created: list[int] = []
     conflicts: list[dict[str, Any]] = []
+    room_obj = db.execute(select(Room).where(Room.code == room_code)).scalar_one_or_none()
     for w in range(weeks):
         s = as_utc(start) + timedelta(weeks=w)
         e = as_utc(end) + timedelta(weeks=w)
@@ -467,12 +488,18 @@ def create_series(
             res.series_id = series_id
             created.append(res.id)
         except BookingError as exc:
+            alts = exc.alternatives or (
+                find_alternatives(db, room_obj, s, e, effectif, equipment or [], limit=3)
+                if room_obj
+                else []
+            )
             conflicts.append(
                 {
                     "week": w + 1,
                     "starts_at": s.isoformat(),
                     "ends_at": e.isoformat(),
                     "reason": exc.message,
+                    "alternatives": alts,
                 }
             )
     add_audit(db, actor.login, actor.role.value, "reservation.series", "reservation", series_id, f"{len(created)} créées, {len(conflicts)} conflits")

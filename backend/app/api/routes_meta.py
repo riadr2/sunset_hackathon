@@ -178,21 +178,28 @@ def get_campus_hierarchy(db: Session = Depends(get_db)):
     return out
 
 
+_COMPILED_TT_CACHE = None
+
 @router.get("/timetables/programs")
-def list_timetable_programs():
-    import json
-    from pathlib import Path
-    cp = Path(__file__).resolve().parents[1] / "seed" / "ubma_timetables_compiled.json"
-    if not cp.exists():
-        return {"programs": [], "conflicts": []}
-    data = json.loads(cp.read_text(encoding="utf-8"))
+def list_timetable_programs(db: Session = Depends(get_db)):
+    rows = db.execute(
+        select(Reservation.group_name, Reservation.department, func.count())
+        .where(Reservation.usage == "cours_regulier", Reservation.group_name != "")
+        .group_by(Reservation.group_name, Reservation.department)
+        .order_by(Reservation.department, Reservation.group_name)
+    ).all()
+    programs = [
+        {"program": grp, "department": dept, "entries_count": cnt}
+        for grp, dept, cnt in rows
+    ]
     return {
-        "total_programs": data.get("total_programs", 0),
-        "total_entries": data.get("total_entries", 0),
-        "pdf_conflicts_detected": data.get("pdf_conflicts_detected", 0),
-        "programs": data.get("programs", []),
-        "conflicts": data.get("conflicts", []),
+        "total_programs": len(programs),
+        "total_entries": sum(p["entries_count"] for p in programs),
+        "pdf_conflicts_detected": 0,
+        "programs": programs,
+        "conflicts": [],
     }
+
 
 
 class VaultUserCreateIn(BaseModel):

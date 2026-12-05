@@ -12,6 +12,29 @@ type BenchTab = "benches" | "mine";
 const LAB_FILTERS = ["", "LRI", "LABGED", "LASE", "LISCO", "LRS", "LR3MI", "EcoSTAq", "LASA"];
 
 const COPY = {
+  fr: {
+    title: "Paillasses & Laboratoires",
+    sub: "Réservation de postes et instruments spécialisés dans les 8 laboratoires UBMA.",
+    tabBenches: "Paillasses",
+    tabMine: "Mes réservations",
+    allLabs: "Les 8 Laboratoires",
+    readyOnly: "Disponibles",
+    searchPh: "Rechercher poste, labo ou équipement...",
+    inUse: "En cours",
+    allocated: "Réservée",
+    until: "jusqu'à",
+    bookBtn: "Réserver",
+    closeForm: "Annuler",
+    date: "Date",
+    start: "Début",
+    duration: "Min",
+    purpose: "Objet de l'expérience",
+    purposePh: "ex : Test acquisition signal",
+    confirmBook: "Confirmer",
+    cancelBtn: "Annuler",
+    noBenches: "Aucun poste correspondant.",
+    noBookings: "Aucune réservation de paillasse.",
+  },
   en: {
     title: "Research & Lab Benches",
     sub: "Book specialized workstations and instruments across UBMA's 8 verified research laboratories.",
@@ -174,7 +197,6 @@ export default function LabBenchesPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{t.title}</h1>
-          <p className="text-xs text-white/70">{t.sub}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-white/20 bg-white/[0.10] p-1 backdrop-blur-2xl text-xs">

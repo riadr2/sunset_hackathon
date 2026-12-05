@@ -1,17 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Activity,
   BarChart3,
   Building2,
   Database,
   Download,
   Edit2,
   FileText,
-  Layers,
   Plus,
-  RefreshCw,
   Search,
-  Send,
   Shield,
   Sliders,
   Trash2,
@@ -25,12 +21,12 @@ import { toast } from "sonner";
 import { api } from "@/shared/lib/api-client";
 import { fmtDateTime, fmtDzd, fmtNum } from "@/shared/lib/format";
 import { buildingLabel, floorLabel, spaceTypeLabel } from "@/shared/lib/labels";
-import { reservationKeys, roomKeys } from "@/shared/lib/query-keys";
+import { roomKeys } from "@/shared/lib/query-keys";
 import { GlassSelect } from "@/shared/ui/GlassSelect";
 import type { PriorityRule, RankedRoom } from "@/shared/types/api";
 import { useSession } from "@/stores/session";
 
-type VaultTab = "spaces" | "buildings" | "users" | "reports" | "rules" | "backup";
+type VaultTab = "spaces" | "buildings" | "users" | "exams" | "reports" | "rules" | "backup";
 
 const SPACE_OPTIONS = [
   { value: "amphi", label: "Lecture Hall (Amphi)" },
@@ -53,6 +49,53 @@ const ROLES = [
 ];
 
 const COPY = {
+  fr: {
+    title: "Patrimoine & Rapports",
+    sub: "Gouvernance du référentiel : salles, bâtiments, comptes, rapports PDF/CSV, règles N3 et simulateur API.",
+    tabSpaces: "Salles & Labos",
+    tabBuildings: "Bâtiments & Plans",
+    tabUsers: "Comptes & Annuaire",
+    tabReports: "Rapports (M7/M8)",
+    tabRules: "Priorités & Audit",
+    tabBackup: "Sauvegarde JSON",
+    addSpace: "Ajouter salle",
+    editSpace: "Modifier salle",
+    addUnit: "Ajouter unité",
+    editUnit: "Modifier unité",
+    addUser: "Créer compte",
+    editUser: "Modifier compte",
+    closeForm: "Annuler",
+    searchPh: "Rechercher...",
+    code: "Code",
+    name: "Nom",
+    type: "Type",
+    building: "Bâtiment",
+    floor: "Niveau",
+    capacity: "Capacité",
+    department: "Département",
+    actions: "Actions",
+    edit: "Modifier",
+    delete: "Supprimer",
+    confirmDelete: "Confirmer la suppression de",
+    uploadPlan: "Déposer plan (PDF/DWG)",
+    annualPdf: "Rapport Annuel PDF (PA-04)",
+    occPdf: "Occupation PDF (CA-05)",
+    occCsv: "Export CSV",
+    peakTitle: "Heures de pointe du campus (M7)",
+    priorityTitle: "Hiérarchie des priorités (RE-04)",
+    readOnlyN3: "Lecture seule (Rectorat N3 requis)",
+    auditTitle: "Journal d'audit horodaté",
+    backupTitle: "Sauvegarde & Restauration JSON",
+    backupSub: "Exportez la configuration complète ou restaurez un jeu de données.",
+    downloadBackup: "Télécharger Config (JSON)",
+    uploadRestore: "Restaurer depuis JSON",
+    restoring: "Restauration...",
+    apiClient: "Client de test API R2 (EDT) & R6",
+    checkAvail: "Vérifier disponibilité (AP-01)",
+    bookR2: "Réserver via API (AP-02)",
+    budgetMock: "Mock budgétaire R7 MGx (MA-06)",
+    runBudget: "Valider devis",
+  },
   en: {
     title: "Campus Vault",
     sub: "Full institutional governance: manage rooms, buildings, user accounts, occupancy reports, and database backups.",
@@ -61,7 +104,7 @@ const COPY = {
     tabUsers: "Accounts & Directory",
     tabReports: "Reports & Analytics",
     tabRules: "Rules & Audit",
-    tabBackup: "Backup & API Lab",
+    tabBackup: "Backup & Restore",
     addSpace: "Add Classroom",
     editSpace: "Edit Classroom",
     addUnit: "Add Building / Bloc",
@@ -108,7 +151,7 @@ const COPY = {
     tabUsers: "الحسابات والدليل",
     tabReports: "التقارير والإحصائيات",
     tabRules: "الأولويات والسجل",
-    tabBackup: "النسخ الاحتياطي والربط",
+    tabBackup: "النسخ الاحتياطي",
     addSpace: "إضافة قاعة",
     editSpace: "تعديل قاعة",
     addUnit: "إضافة جناح / مبنى",
@@ -153,7 +196,7 @@ export default function CampusVaultPage() {
   const qc = useQueryClient();
   const { user, lang } = useSession();
   const t = COPY[lang];
-  const isRectorat = user?.role === "N3";
+  const isRectorat = user?.role === "N3" || user?.role === "SUP";
 
   const [tab, setTab] = useState<VaultTab>("spaces");
   const [q, setQ] = useState("");
@@ -170,6 +213,7 @@ export default function CampusVaultPage() {
   const [rMax, setRMax] = useState(46);
   const [rDept, setRDept] = useState("Informatique");
   const [rArea, setRArea] = useState(55);
+  const [rStatus, setRStatus] = useState<"disponible" | "maintenance">("disponible");
   const [rVp, setRVp] = useState(true);
   const [rTbi, setRTbi] = useState(false);
   const [rClim, setRClim] = useState(false);
@@ -187,6 +231,7 @@ export default function CampusVaultPage() {
   const [uYear, setUYear] = useState(2008);
   const [uVal, setUVal] = useState(120000000);
   const [uAffect, setUAffect] = useState("");
+  const [uCond, setUCond] = useState("Bon état");
 
   // Smooth INLINE User Editor state
   const [userEditorOpen, setUserEditorOpen] = useState(false);
@@ -198,13 +243,6 @@ export default function CampusVaultPage() {
   const [uPassword, setUPassword] = useState("sunset-demo");
   const [uTotp, setUTotp] = useState(false);
 
-  // API Lab state
-  const [availRoom, setAvailRoom] = useState("AMPHI-01");
-  const [availDate, setAvailDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [availTime, setAvailTime] = useState("10:00");
-  const [availResult, setAvailResult] = useState<any>(null);
-  const [mockQuote, setMockQuote] = useState(150000);
-  const [r7Result, setR7Result] = useState<any>(null);
   const [hoveredPeak, setHoveredPeak] = useState<any | null>(null);
 
   // Queries
@@ -237,6 +275,15 @@ export default function CampusVaultPage() {
   const { data: occRep } = useQuery({
     queryKey: ["occupancy-report"],
     queryFn: () => api.occupancyReport(),
+  });
+
+  const { data: proposalsData = [] } = useQuery({
+    queryKey: ["exam-proposals"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/exams/proposals");
+      return res.json() as Promise<any[]>;
+    },
+    enabled: tab === "exams",
   });
 
   const { data: rules = [] } = useQuery({
@@ -281,6 +328,7 @@ export default function CampusVaultPage() {
         capacity_max: Number(rMax),
         department: rDept.trim(),
         surface_m2: Number(rArea),
+        status: rStatus,
         equipment: { vp: rVp, tbi: rTbi, clim: rClim, pmr: rPmr, reseau: rReseau },
       };
       if (editingRoomCode) {
@@ -290,7 +338,7 @@ export default function CampusVaultPage() {
         ...payload,
         code: rCode.trim().toUpperCase(),
         manager: user?.name || "Mme L. Benali",
-        status: "disponible",
+        status: rStatus,
         built_year: 2015,
       });
     },
@@ -322,6 +370,7 @@ export default function CampusVaultPage() {
           built_year: Number(uYear),
           estimated_value_dzd: Number(uVal),
           affectation: uAffect.trim(),
+          condition_state: uCond.trim(),
         });
       }
       return api.createUnit({
@@ -450,37 +499,6 @@ export default function CampusVaultPage() {
     reader.readAsText(file);
   };
 
-  const availMut = useMutation({
-    mutationFn: () => api.roomAvailability(availRoom, { date_from: availDate, time_from: availTime }),
-    onSuccess: (d) => setAvailResult(d),
-  });
-
-  const bookViaR2Mut = useMutation({
-    mutationFn: () => {
-      const s = new Date(`${availDate}T${availTime}:00Z`);
-      const e = new Date(s.getTime() + 90 * 60_000);
-      return api.createReservation({
-        room_code: availRoom,
-        starts_at: s.toISOString(),
-        ends_at: e.toISOString(),
-        usage: "cours_regulier",
-        effectif: 30,
-        motive: "Scheduled via Timetable API",
-        source: "R2",
-      });
-    },
-    onSuccess: (res) => {
-      toast.success(`Created booking #${res.id} via Timetable API`);
-      void qc.invalidateQueries({ queryKey: reservationKeys.all });
-      void qc.invalidateQueries({ queryKey: roomKeys.all });
-    },
-    onError: (err: any) => toast.error(err.detail?.message || "Conflict"),
-  });
-
-  const r7Mut = useMutation({
-    mutationFn: () => api.validateR7Mgx(Number(mockQuote)),
-    onSuccess: (d) => setR7Result(d),
-  });
 
   const openNewRoomForm = () => {
     setEditingRoomCode(null);
@@ -493,6 +511,7 @@ export default function CampusVaultPage() {
     setRMax(46);
     setRDept("Informatique");
     setRArea(55);
+    setRStatus("disponible");
     setRVp(true);
     setRTbi(false);
     setRClim(false);
@@ -512,6 +531,7 @@ export default function CampusVaultPage() {
     setRMax(r.capacity_max);
     setRDept(r.department);
     setRArea(r.surface_m2);
+    setRStatus(r.status);
     setRVp(!!r.equipment?.vp);
     setRTbi(!!r.equipment?.tbi);
     setRClim(!!r.equipment?.clim);
@@ -548,7 +568,6 @@ export default function CampusVaultPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{t.title}</h1>
-          <p className="text-xs text-white/70">{t.sub}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-white/20 bg-white/[0.10] p-1 backdrop-blur-2xl text-xs">
@@ -557,6 +576,7 @@ export default function CampusVaultPage() {
               ["spaces", t.tabSpaces],
               ["buildings", t.tabBuildings],
               ["users", t.tabUsers],
+              ["exams", lang === "ar" ? "المناهج والامتحانات" : "Exams & Curricula"],
               ["reports", t.tabReports],
               ["rules", t.tabRules],
               ["backup", t.tabBackup],
@@ -748,6 +768,14 @@ export default function CampusVaultPage() {
                     <input type="checkbox" checked={rReseau} onChange={(e) => setRReseau(e.target.checked)} />
                     <span>Ethernet / Wi-Fi</span>
                   </label>
+                  <select
+                    value={rStatus}
+                    onChange={(e) => setRStatus(e.target.value as "disponible" | "maintenance")}
+                    className="ms-auto rounded-lg border border-white/20 bg-[#12212B] px-2.5 py-1 text-white"
+                  >
+                    <option value="disponible">Disponible</option>
+                    <option value="maintenance">Maintenance</option>
+                  </select>
                 </div>
               </div>
 
@@ -967,15 +995,34 @@ export default function CampusVaultPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-white/75">Valuation (DA)</label>
-                <input
-                  type="number"
-                  step={10000000}
-                  value={uVal}
-                  onChange={(e) => setUVal(Number(e.target.value))}
-                  className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono text-white outline-none"
-                />
+              <div className="grid sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="mb-1 block text-white/75">Valuation (DA)</label>
+                  <input
+                    type="number"
+                    step={10000000}
+                    value={uVal}
+                    onChange={(e) => setUVal(Number(e.target.value))}
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-white/75">Affectation</label>
+                  <input
+                    value={uAffect}
+                    onChange={(e) => setUAffect(e.target.value)}
+                    placeholder="Département / Faculté"
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-white/75">État général</label>
+                  <input
+                    value={uCond}
+                    onChange={(e) => setUCond(e.target.value)}
+                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-white outline-none"
+                  />
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-1">
@@ -1023,10 +1070,35 @@ export default function CampusVaultPage() {
                   </div>
 
                   {u.plan_filename && (
-                    <span className="rounded-lg border border-emerald-300/35 bg-emerald-500/20 px-2.5 py-1 text-[11px] text-emerald-100 font-sans">
+                    <a
+                      href={u.plan_url || "#"}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg border border-emerald-300/35 bg-emerald-500/20 px-2.5 py-1 text-[11px] text-emerald-100 font-sans hover:underline"
+                    >
                       {u.plan_filename}
-                    </span>
+                    </a>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingUnitCode(u.code);
+                      setUCode(u.code);
+                      setUName(u.name);
+                      setUType(u.unit_type);
+                      setUFloors(u.floors);
+                      setUSurface(u.surface_m2);
+                      setUYear(u.built_year);
+                      setUVal(u.estimated_value_dzd);
+                      setUAffect(u.affectation || "");
+                      setUCond(u.condition_state || "Bon état");
+                      setUnitEditorOpen(true);
+                    }}
+                    className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white"
+                    title={t.edit}
+                  >
+                    <Edit2 className="size-3.5" />
+                  </button>
 
                   {u.unit_type === "batiment" && (
                     <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/20 bg-white/[0.08] px-3 py-1.5 text-[11px] font-sans font-medium text-white hover:bg-white/15">
@@ -1247,6 +1319,116 @@ export default function CampusVaultPage() {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* ================= TAB: EXAMS & CURRICULA DATABASE EDITOR ================= */}
+      {tab === "exams" && (
+        <div className="space-y-4 animate-tab-enter text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 rounded-xl border border-white/20 bg-black/25 px-3 py-1.5 w-full sm:w-72">
+              <Search className="size-3.5 text-white/50" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search major, level, or section..."
+                className="w-full bg-transparent text-xs text-white placeholder:text-white/40 outline-none"
+              />
+            </div>
+            <span className="font-mono text-white/70">
+              Total Cohorts in DB: <strong>{(proposalsData || []).length}</strong>
+            </span>
+          </div>
+
+          <div className="rounded-2xl border border-white/20 bg-white/[0.11] shadow-xl backdrop-blur-2xl divide-y divide-white/10 overflow-hidden">
+            {(proposalsData || [])
+              .filter((c: any) =>
+                !q.trim() ||
+                `${c.faculty} ${c.department} ${c.level} ${c.section_label}`.toLowerCase().includes(q.trim().toLowerCase())
+              )
+              .map((c: any) => (
+                <div key={c.id} className="p-4 space-y-3 hover:bg-white/[0.04] transition-colors">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-md bg-white/15 px-2 py-0.5 font-mono font-bold text-teal-200">
+                        {c.department}
+                      </span>
+                      <span className="rounded-md bg-white/10 px-2 py-0.5 font-bold text-white">
+                        {c.level} · {c.section_label}
+                      </span>
+                      <span className="text-white/60">({c.faculty})</span>
+                    </div>
+
+                    <div className="flex items-center gap-3 font-mono">
+                      <span>
+                        Students: <strong>{c.student_count}</strong> (Needs {c.student_count * 2} seats)
+                      </span>
+                      <span className="rounded-full bg-emerald-500/25 px-2.5 py-0.5 text-[10px] text-emerald-200">
+                        {c.status}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-white/65">Modules ({c.modules?.length ?? 0}) — click mode badge to toggle in_person / online:</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(c.modules || []).map((m: any, mIdx: number) => (
+                        <button
+                          key={mIdx}
+                          type="button"
+                          onClick={() => {
+                            const nextMode =
+                              m.mode === "in_person"
+                                ? "online_remote"
+                                : m.mode === "online_remote"
+                                ? "online_on_campus"
+                                : "in_person";
+                            const nextMods = (c.modules || []).map((item: any, idx: number) =>
+                              idx === mIdx ? { ...item, mode: nextMode } : item
+                            );
+                            api.patchExamProposal(c.id, { modules: nextMods }).then(() => {
+                              toast.success(`${m.name} -> ${nextMode}`);
+                              void qc.invalidateQueries({ queryKey: ["exam-proposals"] });
+                            });
+                          }}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] transition-colors hover:brightness-125 ${
+                            m.mode === "online_remote"
+                              ? "border-sky-300/35 bg-sky-500/15 text-sky-200"
+                              : m.mode === "online_on_campus"
+                              ? "border-amber-300/35 bg-amber-500/15 text-amber-200"
+                              : "border-white/15 bg-white/[0.06] text-white"
+                          }`}
+                        >
+                          <strong>{m.name}</strong> · {m.teacher || "Faculty"}
+                          <span className="ms-1.5 opacity-70">[{m.mode}]</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[11px]">
+                    <span className="text-white/50 italic">
+                      {c.delegate_note ? `Note: ${c.delegate_note}` : "No special notes recorded"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const newCount = window.prompt("Update student count:", String(c.student_count));
+                        if (newCount && !isNaN(Number(newCount))) {
+                          api.patchExamProposal(c.id, { student_count: Number(newCount) }).then(() => {
+                            toast.success("Updated student count");
+                            void qc.invalidateQueries({ queryKey: ["exam-proposals"] });
+                          });
+                        }
+                      }}
+                      className="rounded-lg border border-white/20 bg-white/[0.08] px-3 py-1 font-medium text-white hover:bg-white/15"
+                    >
+                      Edit Cohort Size
+                    </button>
+                  </div>
+                </div>
+              ))}
           </div>
         </div>
       )}
@@ -1482,106 +1664,22 @@ export default function CampusVaultPage() {
             </div>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-2">
-            {/* External Timetable API Test */}
-            <div className="rounded-2xl border border-white/20 bg-white/[0.11] p-5 backdrop-blur-2xl space-y-4">
-              <div className="flex items-center gap-2 border-b border-white/12 pb-3">
-                <Activity className="size-4 text-teal-200" />
-                <h2 className="text-sm font-semibold text-white">{t.apiClient}</h2>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <input
-                  value={availRoom}
-                  onChange={(e) => setAvailRoom(e.target.value.toUpperCase())}
-                  className="rounded-xl border border-white/20 bg-white/[0.10] px-3 py-2 font-mono text-white outline-none"
-                />
-                <input
-                  type="date"
-                  dir="ltr"
-                  value={availDate}
-                  onChange={(e) => setAvailDate(e.target.value)}
-                  className="rounded-xl border border-white/20 bg-white/[0.10] px-2.5 py-2 font-mono text-white outline-none"
-                />
-                <input
-                  type="time"
-                  dir="ltr"
-                  value={availTime}
-                  onChange={(e) => setAvailTime(e.target.value)}
-                  className="rounded-xl border border-white/20 bg-white/[0.10] px-2.5 py-2 font-mono text-white outline-none"
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => availMut.mutate()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 font-semibold text-[#0B141A]"
-                >
-                  <Send className="size-3.5" /> {t.checkAvail}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => bookViaR2Mut.mutate()}
-                  className="rounded-xl border border-white/20 bg-white/[0.08] px-3.5 py-2 font-medium text-white hover:bg-white/15"
-                >
-                  {t.bookR2}
-                </button>
-              </div>
-
-              {availResult && (
-                <div className="rounded-xl border border-white/15 bg-black/25 p-3 font-mono space-y-1">
-                  <div className="flex justify-between">
-                    <span className="text-white/60">State:</span>
-                    <span className={availResult.state === "libre" ? "font-bold text-emerald-300" : "font-bold text-amber-300"}>
-                      {availResult.state.toUpperCase()}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-white/80">
-                    <span>Window:</span>
-                    <span>
-                      {availResult.slot_start?.slice(11, 16)} &rarr; {availResult.slot_end?.slice(11, 16)}
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Budget Validation Mock */}
-            <div className="rounded-2xl border border-white/20 bg-white/[0.11] p-5 backdrop-blur-2xl space-y-4">
-              <div className="flex items-center gap-2 border-b border-white/12 pb-3">
-                <Layers className="size-4 text-emerald-300" />
-                <h2 className="text-sm font-semibold text-white">{t.budgetMock}</h2>
-              </div>
-
-              <input
-                type="number"
-                step={25000}
-                value={mockQuote}
-                onChange={(e) => setMockQuote(Number(e.target.value))}
-                className="w-full rounded-xl border border-white/20 bg-white/[0.10] px-3 py-2 font-mono text-white outline-none"
-              />
-
-              <button
-                type="button"
-                onClick={() => r7Mut.mutate()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/[0.08] px-3.5 py-2 font-semibold text-white hover:bg-white/15"
-              >
-                <RefreshCw className="size-3.5" /> {t.runBudget}
-              </button>
-
-              {r7Result && (
-                <div className="rounded-xl border border-white/15 bg-black/25 p-3 font-mono space-y-1">
-                  <div className="flex justify-between">
-                    <span className="text-white/60">Decision:</span>
-                    <span className={r7Result.decision === "accord" ? "font-bold text-emerald-300" : "font-bold text-rose-300"}>
-                      {r7Result.decision.toUpperCase()}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-white/75">{r7Result.motif}</p>
-                </div>
-              )}
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/[0.08] p-4 backdrop-blur-xl">
+            <span className="text-white/80">
+              {lang === "fr"
+                ? "Documentation OpenAPI / Swagger v1 disponible pour les modules R2 (EDT), R6 et R7 MGx :"
+                : lang === "ar"
+                ? "وثائق واجهة البرمجة OpenAPI / Swagger متاحة للربط:"
+                : "OpenAPI / Swagger v1 documentation available for R2 (EDT), R6, and R7 MGx:"}
+            </span>
+            <a
+              href="http://localhost:8000/docs"
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-teal-300/40 bg-teal-400/20 px-4 py-1.5 font-mono font-semibold text-teal-100 hover:bg-teal-400/30"
+            >
+              Swagger /docs &rarr;
+            </a>
           </div>
         </div>
       )}

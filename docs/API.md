@@ -1,43 +1,40 @@
-# API Contract (v1)
+# API Contract (v1) — R13 SUNSET
 
-Base URL: `http://localhost:8000/api/v1` — OpenAPI live at `/docs`.
+Base URL: http://localhost:8000/api/v1 — OpenAPI / Swagger UI live at /docs.
 
-## Endpoints
+## Auth & Securite
+- POST /auth/login (Argon2id -> JWT ou 2FA TOTP/Email OTP)
+- POST /auth/2fa/verify, /auth/2fa/setup, /auth/2fa/confirm
+- POST /auth/webauthn/register/*, /auth/webauthn/login/*
+- POST /auth/qr/init, GET /auth/qr/{sid}/stream
+- GET /audit-logs
 
-### Search — SA-03
-`GET /rooms/search`
-Query params (all combinable):
-- `types` — comma list: `amphi,td_tp,labo,reunion,visio,sport`
-- `min_capacity` — int ≥ 0
-- `equipment` — comma list: `vp,tbi,clim,pmr,reseau` (all must match)
-- `building` — `A|B|C`
-- `date_from` / `time_from` / (`date_to` / `time_to`) — free-slot window (SA-03)
-- `q` — free text (code, name, department, software stack)
+## M1 — Referentiel des espaces (< 300 ms)
+- GET /rooms/search (types, min_capacity, equipment incl. pmr, building, faculty, department, date_from, time_from, for_usage, q) + X-Query-Time-Ms
+- GET /rooms, GET /rooms/{code}, POST /rooms, PATCH /rooms/{code}, DELETE /rooms/{code}
+- GET /rooms/pairing, GET /salles/{code}/porte
 
-Response: `{ rooms: RankedRoom[], total, query_ms, budget_ms, within_budget }`
-Every response carries `X-Query-Time-Ms` header (live SA-03 proof).
+## M2, M3 & M6 — Reservations, Concurrence, Temps reel & QR
+- POST /reservations (Idempotency-Key, RE-01..04, timeline W1, QR RE-08)
+- GET /reservations, GET /reservations/{id}, POST /reservations/{id}/decision, GET /reservations/{id}/alternatives
+- POST /reservations/series (RE-07 / W3)
+- GET /events (SSE temps reel CA-03)
+- GET /verify/{qr_token} (RE-08)
 
-### Smart pairing
-`GET /rooms/pairing?capacity=80&date_from=2026-12-04&time_from=10:00[&building=A]`
-→ adjacent same-floor twin rooms covering the requested capacity.
+## M4 & M9 — Maintenance & R7 MGx
+- POST /tickets, GET /tickets, GET /tickets/{number}
+- POST /tickets/{number}/plan (verrouillage salle + alertes impactes MA-04 + mock R7 MGx MA-06)
+- POST /tickets/{number}/progress, POST /tickets/{number}/close
+- POST /mocks/r7-mgx/validate?quote_dzd=...
+- GET /contracts, POST /contracts (MA-07)
 
-### Rooms
-- `GET /rooms` — list (all roles)
-- `GET /rooms/{code}` — fiche salle (all roles)
-- `POST /rooms` — **A3/N1/N2/N3 only** (X-Role header) — SA-02 RBAC
-- `PATCH /rooms/{code}` — **A3/N1/N2/N3 only**
+## M5 — API R2 & R6
+- GET /rooms/{code}/availability, GET /availability?rooms=AMPHI-01,ELN-43 (AP-01)
+- POST /reservations avec source R2 ou R6 (AP-02)
 
-Role selection (demo auth, real SSO in M2): send `X-Role: A1|A2|A3|N1|N2|N3`.
-
-### Door page (public, QR target)
-`GET /salles/{code}/porte` → live state (free/busy/maintenance), current session,
-next free window, next sessions. No auth.
-
-### Meta
-`GET /buildings`, `GET /stats`, `GET /profiles`, `GET /health`
-
-## Error contract
-- `403` — role lacks permission (RBAC SA-02)
-- `404` — unknown room
-- `409` — duplicate room code
-- `422` — validation (capacity_max < capacity_nom, unknown type/building…)
+## M7 & M8 — Rapports & Patrimoine
+- GET /reports/occupancy, /reports/occupancy.csv, /reports/occupancy.pdf (CA-05)
+- GET /patrimoine/units, POST /patrimoine/units, PATCH /patrimoine/units/{code}, POST /patrimoine/units/{code}/plan (PA-01..03)
+- GET /patrimoine/annual-report, /patrimoine/annual-report.pdf (PA-04)
+- GET /priority-rules, PATCH /priority-rules/{usage_type} (N3)
+- GET /notifications, GET /notifications/outbox, POST /notifications/read-all

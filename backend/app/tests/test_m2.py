@@ -246,3 +246,121 @@ def test_priority_aware_search_exposes_reclaimable_for_higher_priority_only(clie
     assert len(sr_high["rooms"]) == 1
     assert sr_high["rooms"][0]["reclaimable"] is True
     assert sr_high["rooms"][0]["occupant_usage"] == "reunion"
+
+
+def test_re07_recurring_series_partial_booking_and_conflicts(client):
+    s, e = _unique_slot(days=120)
+    d0 = datetime.fromisoformat(s)
+    e0 = datetime.fromisoformat(e)
+    s_w2 = (d0 + timedelta(weeks=1)).isoformat()
+    e_w2 = (e0 + timedelta(weeks=1)).isoformat()
+    blk = client.post(
+        "/api/v1/reservations",
+        json={
+            "room_code": "J24",
+            "starts_at": s_w2,
+            "ends_at": e_w2,
+            "usage": "cours_regulier",
+            "effectif": 20,
+            "motive": "Cours bloquant semaine 2",
+        },
+        headers={"X-Role": "N1"},
+    )
+    assert blk.status_code == 201
+
+    ser = client.post(
+        "/api/v1/reservations/series",
+        json={
+            "room_code": "J24",
+            "starts_at": s,
+            "ends_at": e,
+            "weeks": 4,
+            "usage": "cours_regulier",
+            "effectif": 25,
+            "motive": "Serie semestrielle RE-07",
+            "source": "R2",
+        },
+        headers={"X-Role": "N1"},
+    )
+    assert ser.status_code == 200
+    body = ser.json()
+    assert len(body["created"]) == 3
+    assert len(body["conflicts"]) == 1
+    assert body["conflicts"][0]["week"] == 2
+    assert len(body["conflicts"][0]["alternatives"]) >= 1
+
+
+def test_n4_partial_reservation_rbac(client):
+    s, e = _unique_slot(days=160)
+    r_bad = client.post(
+        "/api/v1/reservations",
+        json={
+            "room_code": "AG-B-13",
+            "starts_at": s,
+            "ends_at": e,
+            "usage": "reunion",
+            "effectif": 15,
+            "motive": "Reunion hors labo",
+        },
+        headers={"X-Role": "N4"},
+    )
+    assert r_bad.status_code == 403
+
+    r_ok = client.post(
+        "/api/v1/reservations",
+        json={
+            "room_code": "LABO-LRI",
+            "starts_at": s,
+            "ends_at": e,
+            "usage": "reunion",
+            "effectif": 12,
+            "motive": "Reunion LRI",
+        },
+        headers={"X-Role": "N4"},
+    )
+    assert r_ok.status_code == 201
+
+
+def test_re02_concurrent_threads_zero_double_booking():
+    from concurrent.futures import ThreadPoolExecutor
+    from fastapi.testclient import TestClient
+    from app.db.session import SessionLocal, get_db
+    from app.main import app
+
+    def _per_req_db():
+        s_db = SessionLocal()
+        try:
+            yield s_db
+        finally:
+            s_db.close()
+
+    prev = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = _per_req_db
+    s, e = _unique_slot(days=240)
+    try:
+        def fire(idx: int) -> int:
+            with TestClient(app) as tc:
+                r = tc.post(
+                    "/api/v1/reservations",
+                    json={
+                        "room_code": "AG-B-13",
+                        "starts_at": s,
+                        "ends_at": e,
+                        "usage": "reunion",
+                        "effectif": 20,
+                        "motive": f"Parallel race #{idx}",
+                    },
+                    headers={"X-Role": "A2"},
+                )
+                return r.status_code
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            statuses = list(pool.map(fire, range(8)))
+    finally:
+        if prev is not None:
+            app.dependency_overrides[get_db] = prev
+        else:
+            app.dependency_overrides.pop(get_db, None)
+
+    assert statuses.count(201) == 1
+    assert statuses.count(409) == 7

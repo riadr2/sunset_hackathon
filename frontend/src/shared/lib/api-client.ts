@@ -1,3 +1,4 @@
+import { createParser } from "eventsource-parser";
 import type {
   AppNotification,
   AuditLogEntry,
@@ -142,10 +143,96 @@ export const api = {
     req<AppNotification[]>("/notifications/outbox", {}, { channel }).then((r) => r.data),
   readAllNotifications: () => postJson<any>("/notifications/read-all"),
 
+  aiSolveExamsStream: async (
+    payload: {
+      week1_start: string;
+      delegate_notes: string;
+      teacher_notes: string;
+      prompt?: string;
+      history?: { role: string; content: string }[];
+      custom_cohorts?: any;
+    },
+    onEvent: (ev: any) => void
+  ) => {
+    const { token } = useSession.getState();
+    const res = await fetch(`${BASE}/exams/ai-solve-stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok || !res.body) throw new ApiError(res.status, { message: "AI Exam Solver stream failed" });
+
+    const parser = createParser({
+      onEvent: (event) => {
+        if (!event.data || event.data === "[DONE]") return;
+        try {
+          onEvent(JSON.parse(event.data));
+        } catch {
+          // ignore keepalive
+        }
+      },
+    });
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+      const { value, done } = await reader.read();
+      if (value) parser.feed(decoder.decode(value, { stream: !done }));
+      if (done) {
+        parser.feed(decoder.decode());
+        break;
+      }
+    }
+  },
+
+  createExamProposal: (body: any) => postJson<any>("/exams/proposals/new", body),
+  patchExamProposal: (id: number, body: any) => patchJson<any>(`/exams/proposals/${id}`, body),
+  deleteExamProposal: (id: number) => delJson<any>(`/exams/proposals/${id}`),
+
   // Local Campus AI
   executeAiAction: (action: any) => postJson<any>("/ai/execute-action", { action }),
   askCampus: (prompt: string, lang: string, history: { role: string; content: string }[] = [], prev_extracted: Record<string, any> = {}, page_context: string = "/") =>
     postJson<any>("/ai/ask", { prompt, lang, history, prev_extracted, page_context }),
+  askCampusStream: async (
+    payload: { prompt: string; lang: string; history: { role: string; content: string }[]; prev_extracted: Record<string, any>; page_context: string },
+    onEvent: (ev: any) => void
+  ) => {
+    const { token } = useSession.getState();
+    const res = await fetch(`${BASE}/ai/ask-stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok || !res.body) throw new ApiError(res.status, { message: "AI stream failed" });
+
+    const parser = createParser({
+      onEvent: (event) => {
+        if (!event.data || event.data === "[DONE]") return;
+        try {
+          onEvent(JSON.parse(event.data));
+        } catch {
+          // ignore keepalive or malformed frame
+        }
+      },
+    });
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+      const { value, done } = await reader.read();
+      if (value) parser.feed(decoder.decode(value, { stream: !done }));
+      if (done) {
+        parser.feed(decoder.decode());
+        break;
+      }
+    }
+  },
 
   // Campus Vault Extended Controls
   deleteRoom: (code: string) => delJson<any>(`/rooms/${code}`),

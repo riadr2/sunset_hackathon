@@ -15,7 +15,8 @@ from app.services.booking import add_audit
 from app.services.search import as_utc
 
 router = APIRouter(prefix="/guard-sweep", tags=["guard-sweep"])
-ALLOWED_ROLES = {Role.A3, Role.N1, Role.N2, Role.N3, Role.N4}
+ALLOWED_ROLES = {Role.A3, Role.N1, Role.N2, Role.N3, Role.N4, Role.W1, Role.SUP}
+SWEEP_EXECUTORS = {Role.A3, Role.W1, Role.SUP}
 
 
 class SweepCheckIn(BaseModel):
@@ -153,7 +154,8 @@ def mark_rooms_swept(
     db: Session = Depends(get_db),
     actor: Actor = Depends(require_actor),
 ):
-    _guard_check_role(actor)
+    if actor.role not in SWEEP_EXECUTORS:
+        raise HTTPException(403, "Only campus guard/staff (A3, W1, SUP) can mark rooms swept")
     today_iso = datetime.now(timezone.utc).date().isoformat()
     now = datetime.now(timezone.utc)
     count = 0

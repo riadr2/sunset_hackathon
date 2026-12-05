@@ -143,3 +143,33 @@ def test_ai_group_13_does_not_corrupt_8am_to_11am(client):
     assert b["extracted"]["min_capacity"] == 0
     assert b["rooms"][0]["space_type"] in ("td", "tp", "amphi")
     assert not b["rooms"][0]["code"].startswith("LABO-")
+
+
+def test_ai_capabilities_and_analytics_charts(client):
+    reset_ai_rate_limit()
+    r_cap = client.post(
+        "/api/v1/ai/ask",
+        json={"prompt": "What actions can you execute for me?", "lang": "en"},
+        headers={"X-Role": "SUP"},
+    )
+    assert r_cap.status_code == 200
+    assert r_cap.json()["intent"] == "capabilities"
+    assert "Statistics" in r_cap.json()["reply"]
+
+    for prompt, expected_dim in [
+        ("Affiche le graphique des statistiques d'occupation par type de salle", "occupancy_type"),
+        ("Graphique des coûts de maintenance par équipement", "maintenance_cost"),
+        ("Donne-moi le graphique des heures de pointe du campus", "peak_hours"),
+    ]:
+        reset_ai_rate_limit()
+        r_st = client.post(
+            "/api/v1/ai/ask",
+            json={"prompt": prompt, "lang": "fr"},
+            headers={"X-Role": "A2"},
+        )
+        assert r_st.status_code == 200
+        b = r_st.json()
+        assert b["intent"] == "analytics_stats"
+        assert b["chart"]["dimension"] == expected_dim
+        assert len(b["chart"]["categories"]) > 0
+        assert len(b["chart"]["series"][0]["data"]) > 0

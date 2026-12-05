@@ -307,187 +307,358 @@ def build_verified_rooms() -> list[tuple[str, str, str, str, str, int, str, int,
     return rooms
 
 
-ALL_SIDI_AMAR_EXAM_COHORTS = [
-    ("Faculté de Technologie", "Informatique", "L3", "Section A", 145, True, [
-        ("Systèmes Temps Réels", "in_person", "Khadir Mohamed Tarek"),
-        ("Sécurité Informatique", "in_person", "Ghoualmi Nacira"),
-        ("Administration Bases de Données", "in_person", "Bahi Halima"),
-        ("Génie Logiciel Avancé", "in_person", "Tolba Cherif"),
-        ("Réseaux & Protocoles IP", "in_person", "Hariri Walid"),
-        ("Éthique & Déontologie", "online_remote", "Badache Sihem"),
-        ("Python Avancé (Cours en ligne)", "online_on_campus", "Hariri Walid"),
+# Single Source of Truth for BOTH Weekly Emplois du Temps AND Exam Planner:
+# (faculty, department, level, section_label, student_count, groups_list, amphis, tds, tps, modules)
+# modules: (name, exam_mode, professor)
+UNIFIED_CURRICULUM = [
+    # ---- INFORMATIQUE (L1, L2, L3 w/ Sections A & B; M1, M2) ----
+    ("Faculté de Technologie", "Informatique", "L1", "Section A", 95, ["G01", "G02"], ["AMPHI-01", "AMPHI-05"], ["AG-B-01", "AG-B-02"], ["INFO-01", "INFO-02"], [
+        ("Algorithmique & Structures 1", "in_person", "Azizi Nabiha"),
+        ("Architecture des Ordinateurs 1", "in_person", "Tolba Cherif"),
+        ("Analyse Mathématique 1", "in_person", "Sari Toufik"),
+        ("Systèmes d'Exploitation 1", "in_person", "Badache Sihem"),
+        ("Bureautique & Web", "online_remote", "Benmazou Sarah"),
     ]),
-    ("Faculté de Technologie", "Informatique", "L2", "Section A", 130, True, [
+    ("Faculté de Technologie", "Informatique", "L1", "Section B", 90, ["G03", "G04"], ["AMPHI-05", "AMPHI-10"], ["AG-B-03", "AG-B-04"], ["INFO-02", "INFO-03"], [
+        ("Algorithmique & Structures 1", "in_person", "Azizi Nabiha"),
+        ("Architecture des Ordinateurs 1", "in_person", "Tolba Cherif"),
+        ("Analyse Mathématique 1", "in_person", "Melouah Ahlem"),
+        ("Systèmes d'Exploitation 1", "in_person", "Badache Sihem"),
+        ("Bureautique & Web", "online_remote", "Benmazou Sarah"),
+    ]),
+    ("Faculté de Technologie", "Informatique", "L2", "Section A", 92, ["G01", "G02"], ["AMPHI-01", "AMPHI-10"], ["AG-B-05", "AG-B-06"], ["INFO-01", "INFO-02"], [
         ("Algorithmique & Structures 3", "in_person", "Azizi Nabiha"),
-        ("Architecture des Ordinateurs", "in_person", "Tolba Cherif"),
+        ("Bases de Données", "in_person", "Dr. F. Mansouri"),
         ("Théorie des Graphes", "in_person", "Hafidi Mohammed"),
         ("Systèmes d'Information", "in_person", "Bahi Halima"),
+        ("Anglais Technique", "online_remote", "Benmazou Sarah"),
+    ]),
+    ("Faculté de Technologie", "Informatique", "L2", "Section B", 88, ["G03", "G04"], ["AMPHI-05", "AMPHI-10"], ["AG-B-07", "AG-B-08"], ["INFO-02", "INFO-03"], [
+        ("Algorithmique & Structures 3", "in_person", "Azizi Nabiha"),
+        ("Bases de Données", "in_person", "Dr. F. Mansouri"),
+        ("Théorie des Graphes", "in_person", "Hafidi Mohammed"),
         ("Logique Mathématique", "in_person", "Melouah Ahlem"),
         ("Anglais Technique", "online_remote", "Benmazou Sarah"),
     ]),
-    ("Faculté de Technologie", "Électronique", "L3", "Section A", 95, False, [
+    ("Faculté de Technologie", "Informatique", "L3", "Section A", 85, ["G01", "G02"], ["AMPHI-01", "AMPHI-05"], ["H00", "H01"], ["INFO-01", "INFO-03"], [
+        ("Systèmes Temps Réels", "in_person", "Khadir Mohamed Tarek"),
+        ("Sécurité Informatique", "in_person", "Ghoualmi Nacira"),
+        ("Administration Bases de Données", "in_person", "Bahi Halima"),
+        ("Génie Logiciel Avancé", "in_person", "Dr. F. Mansouri"),
+        ("Éthique & Déontologie", "online_remote", "Badache Sihem"),
+    ]),
+    ("Faculté de Technologie", "Informatique", "L3", "Section B", 82, ["G03", "G04"], ["AMPHI-10", "AUDIT-03"], ["AG-B-09", "H01"], ["INFO-02", "INFO-03"], [
+        ("Systèmes Temps Réels", "in_person", "Khadir Mohamed Tarek"),
+        ("Réseaux & Protocoles IP", "in_person", "Hariri Walid"),
+        ("Génie Logiciel Avancé", "in_person", "Tolba Cherif"),
+        ("Compilation", "in_person", "Bahi Halima"),
+        ("Python Avancé (En ligne)", "online_on_campus", "Hariri Walid"),
+    ]),
+    ("Faculté de Technologie", "Informatique", "M1", "Section A · IA", 68, ["G01", "G02"], ["AUDIT-03", "AMPHI-01"], ["AG-B-08", "AG-B-09"], ["LABO-LRI", "LABO-LABGED"], [
+        ("Machine Learning Avancé", "in_person", "Dr. K. Amrani"),
+        ("Vision Artificielle", "in_person", "Hariri Walid"),
+        ("Big Data & NoSQL", "in_person", "Bahi Halima"),
+        ("Deep Learning", "in_person", "Khadir Mohamed Tarek"),
+    ]),
+    ("Faculté de Technologie", "Informatique", "M2", "Section A · Sécurité", 58, ["G01"], ["VIS-MIA", "AUDIT-03"], ["REU-CRSICT"], ["LABO-LRS", "LABO-LISCO"], [
+        ("Cryptographie Avancée", "in_person", "Ghoualmi Nacira"),
+        ("Sécurité Cloud & SDN", "in_person", "Hariri Walid"),
+        ("Audit & Gouvernance SI", "in_person", "Tolba Cherif"),
+        ("Méthodologie Recherche", "online_remote", "Badache Sihem"),
+    ]),
+
+    # ---- EC SCIENCES ET TECHNOLOGIE (ST) (L1 Sections A/B/C, L2 Sections A/B) ----
+    ("Faculté de Technologie", "EC Sciences et Technologie", "L1", "Section A", 105, ["G01", "G02"], ["AMPHI-15", "DST42"], ["C01", "C02"], ["LAB-01", "LAB-02"], [
+        ("Analyse Mathématique 1", "in_person", "Sari Toufik"),
+        ("Algèbre Générale 1", "in_person", "Melouah Ahlem"),
+        ("Physique 1 (Mécanique)", "in_person", "Hadidane Yazid"),
+        ("Chimie 1 (Structure Matière)", "in_person", "Berredjem Malika"),
+        ("Méthodologie Rédaction", "online_remote", "Benmazou Sarah"),
+    ]),
+    ("Faculté de Technologie", "EC Sciences et Technologie", "L1", "Section B", 100, ["G03", "G04"], ["AMPHI-16", "AUDIT-04"], ["C03", "C04"], ["LAB-16", "LAB-17"], [
+        ("Analyse Mathématique 1", "in_person", "Sari Toufik"),
+        ("Algèbre Générale 1", "in_person", "Melouah Ahlem"),
+        ("Physique 1 (Mécanique)", "in_person", "Gouasmi S."),
+        ("Informatique 1 (C / Python)", "in_person", "Badache Sihem"),
+        ("Méthodologie Rédaction", "online_remote", "Benmazou Sarah"),
+    ]),
+    ("Faculté de Technologie", "EC Sciences et Technologie", "L1", "Section C", 96, ["G05", "G06"], ["AMPHI-15", "AUDIT-04"], ["D01", "D02"], ["LAB-17", "LAB-18"], [
+        ("Analyse Mathématique 1", "in_person", "Sari Toufik"),
+        ("Physique 1 (Mécanique)", "in_person", "Hadidane Yazid"),
+        ("Chimie 1 (Structure Matière)", "in_person", "Hessainia Sihem"),
+        ("Informatique 1 (Algorithmique)", "in_person", "Azizi Nabiha"),
+    ]),
+    ("Faculté de Technologie", "EC Sciences et Technologie", "L2", "Section A", 90, ["G01", "G02"], ["AUDIT-04", "DST42"], ["C05", "C06"], ["LAB-02", "LAB-18"], [
+        ("Probabilités & Statistiques", "in_person", "Melouah Ahlem"),
+        ("Ondes & Vibrations", "in_person", "Zermi Narima"),
+        ("Méthodes Numériques", "in_person", "Sari Toufik"),
+        ("Mécanique des Fluides", "in_person", "Rahal Rabah"),
+    ]),
+
+    # ---- EC SCIENCES DE L'INGÉNIEUR ----
+    ("Faculté de Technologie", "EC Sciences de l'Ingénieur", "L2", "Section A", 92, ["G01", "G02"], ["AMPHI-16", "DST42"], ["D03", "D04"], ["LAB-01", "LAB-02"], [
+        ("Mathématiques pour l'Ingénieur", "in_person", "Sari Toufik"),
+        ("Probabilités & Statistiques", "in_person", "Melouah Ahlem"),
+        ("Mécanique Rationnelle", "in_person", "Merzoud Mouloud"),
+        ("Électrotechnique Fondamentale", "in_person", "Bouafia Amar"),
+    ]),
+    ("Faculté de Technologie", "EC Sciences de l'Ingénieur", "L2", "Section B", 85, ["G03", "G04"], ["DST42", "AMPHI-15"], ["D05", "D06"], ["LAB-16"], [
+        ("Mathématiques pour l'Ingénieur", "in_person", "Sari Toufik"),
+        ("Ondes & Vibrations", "in_person", "Zermi Narima"),
+        ("Mécanique Rationnelle", "in_person", "Hadidane Yazid"),
+        ("Électrotechnique Fondamentale", "in_person", "Benslim Nouredinne"),
+    ]),
+
+    # ---- ÉLECTRONIQUE (L1, L2, L3 w/ Sections, M1, M2) ----
+    ("Faculté de Technologie", "Électronique", "L2", "Section A", 78, ["G01", "G02"], ["AMPHI-02", "AMPHI-06"], ["ELN-01", "ELN-02"], ["LABO-3", "LABO-6"], [
+        ("Électronique Analogique", "in_person", "Doghmane N."),
+        ("Logique Séquentielle", "in_person", "Fezari M."),
+        ("Signaux & Systèmes", "in_person", "Zermi Narima"),
+        ("Microprocesseurs", "in_person", "Sahraoui K."),
+    ]),
+    ("Faculté de Technologie", "Électronique", "L3", "Section A", 80, ["G01", "G02"], ["AMPHI-02", "AUDIT-03"], ["ELN-43", "J15"], ["LABO-API", "LABO-3"], [
         ("Traitement Avancé du Signal", "in_person", "Zermi Narima"),
         ("FPGA et VHDL", "in_person", "Fezari M."),
         ("ROBOTIQUE", "in_person", "Doghmane N."),
         ("Électronique de Puissance", "in_person", "Gouasmi S."),
-        ("Télécommunications Numériques", "in_person", "Sahraoui K."),
         ("Normes Industrielles", "online_remote", "Gouasmi S."),
     ]),
-    ("Faculté de Technologie", "Électrotechnique", "L3", "Section A", 88, False, [
+    ("Faculté de Technologie", "Électronique", "L3", "Section B", 72, ["G03", "G04"], ["AMPHI-06", "AMPHI-07"], ["J16", "J17"], ["LABO-6", "LABO-API"], [
+        ("Traitement Avancé du Signal", "in_person", "Zermi Narima"),
+        ("Télécommunications Numériques", "in_person", "Sahraoui K."),
+        ("ROBOTIQUE", "in_person", "Doghmane N."),
+        ("Électronique de Puissance", "in_person", "Gouasmi S."),
+    ]),
+    ("Faculté de Technologie", "Électronique", "M1", "Section A · Instrumentation", 62, ["G01", "G02"], ["AMPHI-06"], ["ELN-43", "J24"], ["LABO-LASE", "LABO-API"], [
+        ("Capteurs & Instrumentation", "in_person", "Zermi Narima"),
+        ("Automatique Avancée", "in_person", "Doghmane N."),
+        ("Systèmes Temps Réel Embarqués", "in_person", "Fezari M."),
+        ("Acquisition de Données", "in_person", "Gouasmi S."),
+    ]),
+
+    # ---- ÉLECTROTECHNIQUE & ÉLECTROMÉCANIQUE ----
+    ("Faculté de Technologie", "Électrotechnique", "L3", "Section A", 76, ["G01", "G02"], ["AMPHI-07"], ["J20", "C15"], ["LAB-02", "LAB-03"], [
         ("Machines Électriques Spéciales", "in_person", "Bouafia Amar"),
-        ("Automates Programmables Industriels", "in_person", "Benslim Nouredinne"),
+        ("Automates Programmables (API)", "in_person", "Benslim Nouredinne"),
         ("Réseaux Électriques HT", "in_person", "Hadidane Yazid"),
         ("Protection des Systèmes", "in_person", "Keffaf Tarek"),
+    ]),
+    ("Faculté de Technologie", "Électrotechnique", "M1", "Section A · Réseaux HT", 58, ["G01"], ["AMPHI-07"], ["C16"], ["LAB-03"], [
+        ("Transport & Distribution HT", "in_person", "Hadidane Yazid"),
         ("Commande des Entraînements", "in_person", "Bouafia Amar"),
+        ("Qualité de l'Énergie", "in_person", "Benslim Nouredinne"),
         ("Sécurité Électrique", "online_remote", "Benslim Nouredinne"),
     ]),
-    ("Faculté de Technologie", "Électromécanique", "L3", "Section A", 82, False, [
+    ("Faculté de Technologie", "Électromécanique", "L3", "Section A", 72, ["G01", "G02"], ["AMPHI-08"], ["H09", "H10", "J11", "J12"], ["LAB-04"], [
         ("Maintenance Industrielle", "in_person", "Hadidane Yazid"),
         ("Hydraulique & Pneumatique", "in_person", "Amarchi Hocine"),
         ("Vibrations Mécaniques", "in_person", "Rahal Rabah"),
         ("Régulation Industrielle", "in_person", "Fezari M."),
-        ("Construction Mécanique", "in_person", "Merzoud Mouloud"),
     ]),
-    ("Faculté de Technologie", "Hydraulique", "L3", "Section A", 76, False, [
-        ("Hydrologie II", "in_person", "Amarchi Hocine"),
-        ("Hydraulique à Surface Libre", "in_person", "Rahal Rabah"),
-        ("Ouvrages Hydrauliques", "in_person", "Merzoud Mouloud"),
-        ("Assainissement Urbain", "in_person", "Amarchi Hocine"),
-        ("Gestion des Ressources en Eau", "in_person", "Bouslah Soraya"),
+
+    # ---- GÉNIE CIVIL (L2, L3 w/ Sections A & B, M1, M2) ----
+    ("Faculté de Technologie", "Génie Civil", "L2", "Section A", 88, ["G01", "G02"], ["AMPHI-08", "AMPHI-11"], ["AG-A-17", "AG-A-18"], ["GP-MIC-1", "LABO-MDS"], [
+        ("Résistance des Matériaux 1", "in_person", "Merzoud Mouloud"),
+        ("Matériaux de Construction", "in_person", "Legseir Belkacem"),
+        ("Topographie", "in_person", "Rahal Rabah"),
+        ("Géologie de l'Ingénieur", "in_person", "Amarchi Hocine"),
     ]),
-    ("Faculté de Technologie", "Génie Civil", "L3", "Section A", 125, True, [
+    ("Faculté de Technologie", "Génie Civil", "L3", "Section A", 85, ["G01", "G02"], ["AMPHI-11", "AMPHI-12"], ["AG-B-11", "AG-B-12"], ["GP-MIC-1", "LABO-MDC-1"], [
         ("Béton Armé II", "in_person", "Merzoud Mouloud"),
         ("Mécanique des Sols", "in_person", "Rahal Rabah"),
         ("Charpente Métallique", "in_person", "Merzoud Mouloud"),
         ("Dynamique des Structures", "in_person", "Hadidane Yazid"),
+    ]),
+    ("Faculté de Technologie", "Génie Civil", "L3", "Section B", 80, ["G03", "G04"], ["AMPHI-12", "AMPHI-11"], ["AG-B-13", "AG-B-14"], ["GP-MIC-2", "LABO-MDC-2"], [
+        ("Béton Armé II", "in_person", "Merzoud Mouloud"),
+        ("Mécanique des Sols", "in_person", "Rahal Rabah"),
         ("Matériaux de Construction", "in_person", "Legseir Belkacem"),
+        ("Dynamique des Structures", "in_person", "Hadidane Yazid"),
+    ]),
+    ("Faculté de Technologie", "Génie Civil", "M1", "Section A · Structures", 64, ["G01", "G02"], ["AMPHI-11"], ["J01", "J02"], ["LABO-MDC-2"], [
+        ("Calcul Parasismique", "in_person", "Merzoud Mouloud"),
+        ("Ouvrages d'Art", "in_person", "Legseir Belkacem"),
+        ("Éléments Finis Appliqués", "in_person", "Hadidane Yazid"),
         ("Réglementation Parasismique", "online_remote", "Merzoud Mouloud"),
     ]),
-    ("Faculté de Technologie", "Génie Mécanique", "L3", "Section A", 105, False, [
+
+    # ---- GÉNIE MÉCANIQUE, PROCÉDÉS, HYDRAULIQUE, MÉTALLURGIE ----
+    ("Faculté de Technologie", "Génie Mécanique", "L2", "Section A", 80, ["G01", "G02"], ["AMPHI-12"], ["G-04", "G-05"], ["LAB-05"], [
+        ("Mécanique Rationnelle", "in_person", "Rahal Rabah"),
+        ("Thermodynamique 1", "in_person", "Hadidane Yazid"),
+        ("Résistance des Matériaux", "in_person", "Merzoud Mouloud"),
+        ("Dessin Technique & CAO", "in_person", "Bouafia Amar"),
+    ]),
+    ("Faculté de Technologie", "Génie Mécanique", "L3", "Section A", 78, ["G01", "G02"], ["AMPHI-13"], ["G-15", "G-16", "H12"], ["LAB-06"], [
         ("Thermodynamique Appliquée", "in_person", "Rahal Rabah"),
         ("Mécanique des Fluides", "in_person", "Hadidane Yazid"),
-        ("Résistance des Matériaux II", "in_person", "Merzoud Mouloud"),
         ("Fabrication Mécanique", "in_person", "Bouafia Amar"),
         ("Transfert Thermique", "in_person", "Keffaf Tarek"),
     ]),
-    ("Faculté de Technologie", "Génie des Procédés", "L3", "Section A", 90, False, [
-        ("Opérations Unitaires II", "in_person", "Berredjem Malika"),
-        ("Cinétique Chimique & Réacteurs", "in_person", "Hessainia Sihem"),
+    ("Faculté de Technologie", "Génie Mécanique", "M1", "Section A · Énergétique", 56, ["G01"], ["AMPHI-13"], ["G-22", "G-23"], ["LAB-07"], [
+        ("Turbomachines", "in_person", "Hadidane Yazid"),
+        ("Aérodynamique", "in_person", "Rahal Rabah"),
+        ("Énergies Renouvelables", "in_person", "Keffaf Tarek"),
+    ]),
+    ("Faculté de Technologie", "Génie des Procédés", "L2", "Section A", 74, ["G01", "G02"], ["AMPHI-14"], ["GP-01", "GP-02"], ["LABO-7"], [
+        ("Bilans Matière & Énergie", "in_person", "Berredjem Malika"),
+        ("Chimie Organique Industrielle", "in_person", "Hessainia Sihem"),
         ("Thermodynamique Chimique", "in_person", "Bouslah Soraya"),
-        ("Phénomènes de Transfert", "in_person", "Berredjem Malika"),
+    ]),
+    ("Faculté de Technologie", "Génie des Procédés", "L3", "Section A", 72, ["G01", "G02"], ["AMPHI-14"], ["GP-03", "H04", "H05"], ["LAB-04"], [
+        ("Opérations Unitaires II", "in_person", "Berredjem Malika"),
+        ("Cinétique & Réacteurs", "in_person", "Hessainia Sihem"),
+        ("Phénomènes de Transfert", "in_person", "Bouslah Soraya"),
         ("Génie de l'Environnement", "in_person", "Hessainia Sihem"),
     ]),
-    ("Faculté de Technologie", "Métallurgie et Génie des Matériaux", "L3", "Section A", 68, False, [
+    ("Faculté de Technologie", "Hydraulique", "L3", "Section A", 68, ["G01", "G02"], ["AMPHI-15"], ["AG-A-06", "AG-A-07", "J09"], ["HYD-MACH"], [
+        ("Hydrologie II", "in_person", "Amarchi Hocine"),
+        ("Hydraulique à Surface Libre", "in_person", "Rahal Rabah"),
+        ("Ouvrages Hydrauliques", "in_person", "Merzoud Mouloud"),
+        ("Assainissement Urbain", "in_person", "Amarchi Hocine"),
+    ]),
+    ("Faculté de Technologie", "Métallurgie et Génie des Matériaux", "L3", "Section A", 62, ["G01", "G02"], ["AMPHI-16"], ["G-17", "G-19"], ["LAB-07"], [
         ("Métallurgie Physique", "in_person", "Legseir Belkacem"),
         ("Traitements Thermiques", "in_person", "Keffaf Tarek"),
         ("Corrosion & Protection", "in_person", "Berredjem Malika"),
         ("Caractérisation des Matériaux", "in_person", "Legseir Belkacem"),
-        ("Sidérurgie & Fonderie", "in_person", "Keffaf Tarek"),
     ]),
-    ("Faculté de Technologie", "EC Sciences et Technologie", "L1", "Section A", 210, True, [
-        ("Analyse Mathématique 1", "in_person", "Sari Toufik"),
-        ("Algèbre Générale 1", "in_person", "Melouah Ahlem"),
-        ("Physique 1 (Mécanique)", "in_person", "Hadidane Yazid"),
-        ("Chimie 1 (Structure de la Matière)", "in_person", "Berredjem Malika"),
-        ("Informatique 1 (Algorithmique)", "in_person", "Badache Sihem"),
-        ("Méthodologie de la Rédaction", "online_remote", "Benmazou Sarah"),
+
+    # ---- FACULTÉ DES SCIENCES: MATHS, PHYSIQUE, CHIMIE, SM, BIOLOGIE, SNV ----
+    ("Faculté des Sciences", "Mathématiques", "L1", "Section A", 76, ["G01", "G02"], ["AMPHI-09"], ["MATH-01", "MATH-02"], ["TP-MI-1"], [
+        ("Analyse 1", "in_person", "Sari Toufik"),
+        ("Algèbre 1", "in_person", "Melouah Ahlem"),
+        ("Algorithmique & C", "in_person", "Azizi Nabiha"),
+        ("Logique Formelle", "in_person", "Bahi Halima"),
     ]),
-    ("Faculté de Technologie", "EC Sciences de l'Ingénieur", "L2", "Section A", 155, True, [
-        ("Mathématiques pour l'Ingénieur", "in_person", "Sari Toufik"),
-        ("Probabilités & Statistiques", "in_person", "Melouah Ahlem"),
-        ("Mécanique Rationnelle", "in_person", "Merzoud Mouloud"),
-        ("Ondes & Vibrations", "in_person", "Zermi Narima"),
-        ("Électrotechnique Fondamentale", "in_person", "Bouafia Amar"),
-    ]),
-    ("Faculté des Sciences", "Mathématiques", "L2", "Section A", 95, False, [
-        ("Analyse 3 (Séries & Intégrales)", "in_person", "Sari Toufik"),
-        ("Algèbre 3 (Réduction d'Endomorphismes)", "in_person", "Melouah Ahlem"),
+    ("Faculté des Sciences", "Mathématiques", "L2", "Section A", 74, ["G01", "G02"], ["AMPHI-17"], ["MATH-03", "MATH-04"], ["TP-MI-2"], [
+        ("Analyse 3 (Séries)", "in_person", "Sari Toufik"),
+        ("Algèbre 3 (Endomorphismes)", "in_person", "Melouah Ahlem"),
         ("Topologie Générale", "in_person", "Sari Toufik"),
         ("Calcul Numérique", "in_person", "Azizi Nabiha"),
-        ("Probabilités Avancées", "in_person", "Melouah Ahlem"),
     ]),
-    ("Faculté des Sciences", "Physique", "L3", "Section A", 85, False, [
-        ("Physique Statistique", "in_person", "Yakoubi Mohammed Amine"),
-        ("Mécanique Quantique", "in_person", "Sahraoui K."),
-        ("Électromagnétisme dans la Matière", "in_person", "Gouasmi S."),
-        ("Optique Physique", "in_person", "Yakoubi Mohammed Amine"),
-        ("Physique du Solide", "in_person", "Sahraoui K."),
+    ("Faculté des Sciences", "Mathématiques", "L3", "Section A", 66, ["G01", "G02"], ["AMPHI-20"], ["MATH-05", "MATH-06"], ["TP-MI-3"], [
+        ("Analyse Complexe", "in_person", "Sari Toufik"),
+        ("Mesure & Intégration", "in_person", "Melouah Ahlem"),
+        ("Équations Différentielles", "in_person", "Sari Toufik"),
+        ("Recherche Opérationnelle", "in_person", "Hafidi Mohammed"),
     ]),
-    ("Faculté des Sciences", "Chimie", "L3", "Section A", 90, False, [
-        ("Chimie Organique Avancée", "in_person", "Berredjem Malika"),
-        ("Chimie Analytique Instrumentale", "in_person", "Hessainia Sihem"),
-        ("Chimie Quantique", "in_person", "Bouslah Soraya"),
-        ("Électrochimie Appliquée", "in_person", "Berredjem Malika"),
-        ("Spectroscopie Moléculaire", "in_person", "Hessainia Sihem"),
+    ("Faculté des Sciences", "Mathématiques", "M1", "Section A · Analyse", 52, ["G01"], ["AMPHI-20"], ["MATH-10", "MI7"], ["LABO-LMRS"], [
+        ("Analyse Fonctionnelle", "in_person", "Sari Toufik"),
+        ("EDP Avancées", "in_person", "Melouah Ahlem"),
+        ("Stochastique", "in_person", "Azizi Nabiha"),
     ]),
-    ("Faculté des Sciences", "Biologie", "L3", "Section A", 115, False, [
-        ("Bio-informatique", "in_person", "Hafidi Mohammed"),
-        ("Génétique Moléculaire", "in_person", "Bouslah Soraya"),
-        ("Microbiologie Industrielle", "in_person", "Hessainia Sihem"),
-        ("Écologie des Écosystèmes", "in_person", "Bouslah Soraya"),
-        ("Immunologie Générale", "in_person", "Hessainia Sihem"),
-    ]),
-    ("Faculté des Sciences", "Biochimie", "L3", "Section A", 85, False, [
-        ("Enzymologie Approfondie", "in_person", "Hessainia Sihem"),
-        ("Biochimie Métabolique", "in_person", "Berredjem Malika"),
-        ("Biologie Cellulaire & Moléculaire", "in_person", "Bouslah Soraya"),
-        ("Techniques d'Analyse Biochimique", "in_person", "Hessainia Sihem"),
-        ("Toxicologie Cellulaire", "in_person", "Berredjem Malika"),
-    ]),
-    ("Faculté des Sciences", "Sciences de la Mer", "L3", "Section A", 60, False, [
-        ("Océanographie Physique", "in_person", "Amarchi Hocine"),
-        ("Biologie Marine", "in_person", "Bouslah Soraya"),
-        ("Écosystèmes Côtiers Méditerranéens", "in_person", "Hessainia Sihem"),
-        ("Aquaculture Durable", "in_person", "Amarchi Hocine"),
-        ("Pollution Marine", "in_person", "Berredjem Malika"),
-    ]),
-    ("Faculté des Sciences", "TC Sciences de la Matière", "L1", "Section A", 140, True, [
+    ("Faculté des Sciences", "TC Sciences de la Matière", "L1", "Section A", 92, ["G01", "G02"], ["AUDIT-GUELLATI", "AMPHI-22"], ["I-02", "I-03"], ["LABO-1", "LABO-2"], [
         ("Physique Générale 1", "in_person", "Yakoubi Mohammed Amine"),
         ("Chimie Générale 1", "in_person", "Berredjem Malika"),
         ("Analyse & Algèbre SM", "in_person", "Sari Toufik"),
         ("Informatique & Bureautique", "in_person", "Badache Sihem"),
+    ]),
+    ("Faculté des Sciences", "TC Sciences de la Matière", "L1", "Section B", 88, ["G03", "G04"], ["AMPHI-22", "AUDIT-GUELLATI"], ["I-04", "I-05"], ["LABO-16"], [
+        ("Physique Générale 1", "in_person", "Sahraoui K."),
+        ("Chimie Générale 1", "in_person", "Hessainia Sihem"),
+        ("Analyse & Algèbre SM", "in_person", "Melouah Ahlem"),
         ("Histoire des Sciences", "online_remote", "Benmazou Sarah"),
     ]),
-    ("Faculté des Sciences", "TC SNV (1re année)", "L1", "Section A", 180, True, [
+    ("Faculté des Sciences", "Physique", "L3", "Section A", 70, ["G01", "G02"], ["AUDIT-GUELLATI"], ["I-11", "I-12", "G-01"], ["LABO-4"], [
+        ("Physique Statistique", "in_person", "Yakoubi Mohammed Amine"),
+        ("Mécanique Quantique", "in_person", "Sahraoui K."),
+        ("Électromagnétisme", "in_person", "Gouasmi S."),
+        ("Physique du Solide", "in_person", "Sahraoui K."),
+    ]),
+    ("Faculté des Sciences", "Chimie", "L3", "Section A", 72, ["G01", "G02"], ["AMPHI-22"], ["I-07", "I-08", "S-03"], ["LABO-10", "LABO-11"], [
+        ("Chimie Organique Avancée", "in_person", "Berredjem Malika"),
+        ("Chimie Analytique", "in_person", "Hessainia Sihem"),
+        ("Chimie Quantique", "in_person", "Bouslah Soraya"),
+        ("Spectroscopie Moléculaire", "in_person", "Hessainia Sihem"),
+    ]),
+    ("Faculté des Sciences", "TC SNV (1re année)", "L1", "Section A", 98, ["G01", "G02"], ["AMPHI-18", "AMPHI-19"], ["S-01", "S-02", "SNV06"], ["LABO-21"], [
         ("Biologie Cellulaire", "in_person", "Bouslah Soraya"),
         ("Chimie Organique & Minérale", "in_person", "Hessainia Sihem"),
         ("Biostatistiques 1", "in_person", "Melouah Ahlem"),
         ("Géologie Générale", "in_person", "Amarchi Hocine"),
-        ("Techniques de Communication", "online_remote", "Benmazou Sarah"),
     ]),
-    ("Faculté des Sciences", "TC SNV (2e année)", "L2", "Section A", 150, True, [
+    ("Faculté des Sciences", "TC SNV (1re année)", "L1", "Section B", 94, ["G03", "G04"], ["AMPHI-19", "AMPHI-18"], ["S-08", "S-09", "SNV07"], ["LABO-21"], [
+        ("Biologie Cellulaire", "in_person", "Bouslah Soraya"),
+        ("Chimie Organique & Minérale", "in_person", "Berredjem Malika"),
+        ("Biostatistiques 1", "in_person", "Melouah Ahlem"),
+        ("Techniques Communication", "online_remote", "Benmazou Sarah"),
+    ]),
+    ("Faculté des Sciences", "TC SNV (2e année)", "L2", "Section A", 90, ["G01", "G02"], ["AMPHI-19", "AMPHI-21"], ["MI4", "MI5", "S-12"], ["LABO-28"], [
         ("Génétique Fondamentale", "in_person", "Bouslah Soraya"),
         ("Biochimie Structurale", "in_person", "Berredjem Malika"),
         ("Microbiologie Générale", "in_person", "Hessainia Sihem"),
-        ("Botanique & Zoologie", "in_person", "Bouslah Soraya"),
         ("Écologie Générale", "in_person", "Amarchi Hocine"),
     ]),
-    ("Faculté des Sciences de la Terre", "Géologie", "L3", "Section A", 75, False, [
+    ("Faculté des Sciences", "Biologie", "L3", "Section A", 82, ["G01", "G02"], ["AMPHI-21", "AMPHI-23"], ["K01", "K02", "K03"], ["LABO-HISTO", "LABO-PHYSIO"], [
+        ("Bio-informatique", "in_person", "Hafidi Mohammed"),
+        ("Génétique Moléculaire", "in_person", "Bouslah Soraya"),
+        ("Microbiologie Industrielle", "in_person", "Hessainia Sihem"),
+        ("Immunologie Générale", "in_person", "Hessainia Sihem"),
+    ]),
+    ("Faculté des Sciences", "Biochimie", "L3", "Section A", 74, ["G01", "G02"], ["AMPHI-23"], ["S-23", "S-29", "SNV01"], ["LABO-18", "LABO-27"], [
+        ("Enzymologie Approfondie", "in_person", "Hessainia Sihem"),
+        ("Biochimie Métabolique", "in_person", "Berredjem Malika"),
+        ("Biologie Cellulaire", "in_person", "Bouslah Soraya"),
+        ("Toxicologie Cellulaire", "in_person", "Berredjem Malika"),
+    ]),
+    ("Faculté des Sciences", "Sciences de la Mer", "L3", "Section A", 58, ["G01"], ["AMPHI-23"], ["I-14", "MI14"], ["LABO-28"], [
+        ("Océanographie Physique", "in_person", "Amarchi Hocine"),
+        ("Biologie Marine", "in_person", "Bouslah Soraya"),
+        ("Écosystèmes Côtiers", "in_person", "Hessainia Sihem"),
+        ("Pollution Marine", "in_person", "Berredjem Malika"),
+    ]),
+
+    # ---- SCIENCES DE LA TERRE: ARCHITECTURE, GÉOLOGIE, MINES, AMÉNAGEMENT ----
+    ("Faculté des Sciences de la Terre", "Architecture", "L1", "Section A", 76, ["G01", "G02"], ["AMPHI-04"], ["A101", "A102"], ["ARCH-S104"], [
+        ("Atelier Initiation Projet", "in_person", "Merzoud Mouloud"),
+        ("Géométrie Descriptive", "in_person", "Benmazou Sarah"),
+        ("Histoire Architecture 1", "in_person", "Legseir Belkacem"),
+        ("Dessin d'Architecture", "in_person", "Rahal Rabah"),
+    ]),
+    ("Faculté des Sciences de la Terre", "Architecture", "L2", "Section A", 74, ["G01", "G02"], ["AMPHI-04"], ["A107", "A108"], ["ARCH-S105"], [
+        ("Atelier Habitat & Espace", "in_person", "Merzoud Mouloud"),
+        ("Matériaux & Construction", "in_person", "Legseir Belkacem"),
+        ("Climatologie & Confort", "in_person", "Rahal Rabah"),
+        ("Urbanisme 1", "in_person", "Amarchi Hocine"),
+    ]),
+    ("Faculté des Sciences de la Terre", "Architecture", "L3", "Section A", 72, ["G01", "G02"], ["AMPHI-04"], ["A201", "A202"], ["ARCH-S106", "LABO-GC"], [
+        ("Théorie de l'Architecture", "in_person", "Merzoud Mouloud"),
+        ("Histoire Architecture Contemp.", "in_person", "Benmazou Sarah"),
+        ("Structures & Matériaux", "in_person", "Legseir Belkacem"),
+        ("Confort Thermique & Acoustique", "in_person", "Rahal Rabah"),
+    ]),
+    ("Faculté des Sciences de la Terre", "Architecture", "M1", "Section A · Urbanisme", 56, ["G01"], ["AMPHI-04"], ["A211", "ARCH-C1"], ["ARCH-S106"], [
+        ("Projet Urbain Durable", "in_person", "Merzoud Mouloud"),
+        ("Patrimoine Architectural", "in_person", "Benmazou Sarah"),
+        ("SIG & Ville Intelligente", "in_person", "Hafidi Mohammed"),
+    ]),
+    ("Faculté des Sciences de la Terre", "Géologie", "L2", "Section A", 64, ["G01", "G02"], ["CONF-2"], ["CEFOS-D11", "CEFOS-D12"], ["LABO-GEO"], [
+        ("Minéralogie & Pétrographie", "in_person", "Legseir Belkacem"),
+        ("Stratigraphie", "in_person", "Amarchi Hocine"),
+        ("Cartographie Géologique", "in_person", "Rahal Rabah"),
+    ]),
+    ("Faculté des Sciences de la Terre", "Géologie", "L3", "Section A", 62, ["G01", "G02"], ["CONF-2"], ["CEFOS-D24", "CEFOS-D26"], ["LABO-GEO"], [
         ("Géologie Structurale", "in_person", "Amarchi Hocine"),
         ("Stratigraphie & Sédimentologie", "in_person", "Legseir Belkacem"),
         ("Hydrogéologie Appliquée", "in_person", "Amarchi Hocine"),
-        ("Pétrologie Magmatique", "in_person", "Legseir Belkacem"),
         ("Cartographie Géologique", "in_person", "Rahal Rabah"),
     ]),
-    ("Faculté des Sciences de la Terre", "Mines", "L3", "Section A", 65, False, [
-        ("Exploitation Minière à Ciel Ouvert", "in_person", "Legseir Belkacem"),
+    ("Faculté des Sciences de la Terre", "Mines", "L3", "Section A", 58, ["G01", "G02"], ["CONF-2"], ["CEFOS-C15", "CEFOS-C16"], ["CEFOS-D18"], [
+        ("Exploitation Minière", "in_person", "Legseir Belkacem"),
         ("Mécanique des Roches", "in_person", "Merzoud Mouloud"),
         ("Traitement des Minerais", "in_person", "Keffaf Tarek"),
         ("Ventilation & Sécurité Minière", "in_person", "Hadidane Yazid"),
-        ("Topographie Minière", "in_person", "Rahal Rabah"),
     ]),
-    ("Faculté des Sciences de la Terre", "Aménagement du Territoire", "L3", "Section A", 70, False, [
+    ("Faculté des Sciences de la Terre", "Aménagement du Territoire", "L3", "Section A", 64, ["G01", "G02"], ["CONF-2"], ["C14", "CEFOS-C22"], ["LABO-GEO"], [
         ("Urbanisme & Planification", "in_person", "Merzoud Mouloud"),
-        ("Systèmes d'Information Géographique (SIG)", "in_person", "Hafidi Mohammed"),
+        ("Systèmes d'Info Géographique", "in_person", "Hafidi Mohammed"),
         ("Géographie Économique", "in_person", "Benmazou Sarah"),
-        ("Aménagement Régional & Littoral", "in_person", "Amarchi Hocine"),
-        ("Droit de l'Urbanisme", "online_remote", "Benmazou Sarah"),
+        ("Aménagement Littoral", "in_person", "Amarchi Hocine"),
     ]),
-    ("Faculté des Sciences de la Terre", "Architecture", "L3", "Section A", 90, False, [
-        ("Théorie de l'Architecture", "in_person", "Merzoud Mouloud"),
-        ("Histoire de l'Architecture Contemporaine", "in_person", "Benmazou Sarah"),
-        ("Structures & Matériaux", "in_person", "Legseir Belkacem"),
-        ("Confort Thermique & Acoustique", "in_person", "Rahal Rabah"),
-        ("Urbanisme Opérationnel", "in_person", "Amarchi Hocine"),
-    ]),
+]
+
+ALL_SIDI_AMAR_EXAM_COHORTS = [
+    (fac, dept, lvl, sec, count, count >= 90, mods)
+    for (fac, dept, lvl, sec, count, _grps, _amphis, _tds, _tps, mods) in UNIFIED_CURRICULUM
 ]

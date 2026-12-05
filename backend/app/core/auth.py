@@ -21,13 +21,18 @@ from app.models import AuditEntry, DemoUser, Notification
 _hasher = PasswordHasher()
 
 DEMO_ROLE_DEFAULTS: dict[Role, tuple[str, str, str]] = {
-    Role.A1: ("etudiant@univ-annaba.dz", "Y. Meziane (Étudiant L2)", "Département Informatique"),
-    Role.A2: ("mansouri@univ-annaba.dz", "Dr. F. Mansouri (Enseignant)", "Département Informatique"),
+    Role.A1: ("etudiant@univ-annaba.dz", "Y. Meziane (Étudiant L2)", "Informatique"),
+    Role.A2: ("mansouri@univ-annaba.dz", "Dr. F. Mansouri (Enseignant)", "Informatique"),
     Role.A3: ("benali@univ-annaba.dz", "Mme L. Benali (Personnel ATS)", "Faculté de Technologie"),
-    Role.N1: ("deptinfo@univ-annaba.dz", "Chef Département Info", "Département Informatique"),
+    Role.N1: ("deptinfo@univ-annaba.dz", "Chef Département Info", "Informatique"),
     Role.N2: ("doyen@univ-annaba.dz", "Doyen Faculté de Technologie", "Faculté de Technologie"),
     Role.N3: ("rectorat@univ-annaba.dz", "Rectorat — Patrimoine Central", "Rectorat UBMA"),
-    Role.N4: ("labo@univ-annaba.dz", "Dr. K. Amrani (Dir. Labo IA)", "Laboratoire IA & Data"),
+    Role.N4: ("labo@univ-annaba.dz", "Dr. K. Amrani (Dir. Labo LRI)", "Informatique"),
+    Role.W1: ("worker@univ-annaba.dz", "K. Benaissa (Agent Maintenance)", "Service Technique Sidi Amar"),
+    Role.FLIB: ("bib@univ-annaba.dz", "S. Boumediene (Dir. Bibliothèque)", "Bibliothèque Centrale Sidi Amar"),
+    Role.FSPO: ("stade@univ-annaba.dz", "R. Ziani (Dir. Complexe Sportif)", "Activités Sportives Sidi Amar"),
+    Role.FRES: ("resto@univ-annaba.dz", "N. Khelifi (Dir. Restaurant Univ.)", "Services Centraux"),
+    Role.SUP: ("super@univ-annaba.dz", "Super Admin (Demo All-Access)", "UBMA Sidi Amar · Central"),
 }
 
 # Sliding brute-force rate limiter (5 failures -> 30s lock)
