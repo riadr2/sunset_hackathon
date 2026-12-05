@@ -20,7 +20,7 @@ import { toast } from "sonner";
 
 import { api } from "@/shared/lib/api-client";
 import { fmtDateTime, fmtDzd, fmtNum } from "@/shared/lib/format";
-import { buildingLabel, floorLabel, spaceTypeLabel } from "@/shared/lib/labels";
+import { floorLabel, spaceTypeLabel } from "@/shared/lib/labels";
 import { roomKeys } from "@/shared/lib/query-keys";
 import { GlassSelect } from "@/shared/ui/GlassSelect";
 import type { PriorityRule, RankedRoom } from "@/shared/types/api";
@@ -202,7 +202,10 @@ export default function CampusVaultPage() {
   const [q, setQ] = useState("");
 
   // Smooth INLINE Room Editor state
-  const [roomEditorOpen, setRoomEditorOpen] = useState(false);
+  const [spacePage, setSpacePage] = useState(0);
+  const [spaceTypeFilter, setSpaceTypeFilter] = useState("");
+  const [spaceBldFilter, setSpaceBldFilter] = useState("");
+  const [spaceStatusFilter, setSpaceStatusFilter] = useState<"" | "disponible" | "maintenance">("");
   const [editingRoomCode, setEditingRoomCode] = useState<string | null>(null);
   const [rCode, setRCode] = useState("");
   const [rName, setRName] = useState("");
@@ -302,11 +305,26 @@ export default function CampusVaultPage() {
 
   const filteredRooms = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return rooms;
-    return rooms.filter((r) =>
-      `${r.code} ${r.name} ${r.department} ${r.building_code} ${r.space_type}`.toLowerCase().includes(needle)
-    );
-  }, [rooms, q]);
+    return rooms.filter((r) => {
+      if (spaceTypeFilter && r.space_type !== spaceTypeFilter) return false;
+      if (spaceBldFilter && r.building_code !== spaceBldFilter) return false;
+      if (spaceStatusFilter && r.status !== spaceStatusFilter) return false;
+      if (needle) {
+        return `${r.code} ${r.name} ${r.department} ${r.building_code} ${r.space_type}`.toLowerCase().includes(needle);
+      }
+      return true;
+    });
+  }, [rooms, q, spaceTypeFilter, spaceBldFilter, spaceStatusFilter]);
+
+  const PAGE_SIZE = 12;
+  const totalSpacePages = Math.max(1, Math.ceil(filteredRooms.length / PAGE_SIZE));
+  const safeSpacePage = Math.min(spacePage, totalSpacePages - 1);
+  const pagedRooms = filteredRooms.slice(safeSpacePage * PAGE_SIZE, (safeSpacePage + 1) * PAGE_SIZE);
+
+  const spaceBldOptions = useMemo(() => {
+    const codes = Array.from(new Set(rooms.map((r) => r.building_code))).sort();
+    return [{ value: "", label: lang === "fr" ? "Tous bâtiments" : lang === "ar" ? "كل المباني" : "All buildings" }, ...codes.map((c) => ({ value: c, label: c }))];
+  }, [rooms, lang]);
 
   const filteredUsers = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -344,7 +362,6 @@ export default function CampusVaultPage() {
     },
     onSuccess: () => {
       toast.success(editingRoomCode ? "Room updated successfully" : "Room created successfully");
-      setRoomEditorOpen(false);
       setEditingRoomCode(null);
       void qc.invalidateQueries({ queryKey: roomKeys.all });
     },
@@ -358,6 +375,16 @@ export default function CampusVaultPage() {
       void qc.invalidateQueries({ queryKey: roomKeys.all });
     },
     onError: (err: any) => toast.error(err.detail?.message || "Could not delete room"),
+  });
+
+  const toggleRoomStatusMut = useMutation({
+    mutationFn: ({ code, status }: { code: string; status: "disponible" | "maintenance" }) =>
+      api.patchRoom(code, { status }),
+    onSuccess: (updated) => {
+      toast.success(`${updated.code} → ${updated.status}`);
+      void qc.invalidateQueries({ queryKey: roomKeys.all });
+    },
+    onError: (err: any) => toast.error(err.detail?.message || "Action refusée"),
   });
 
   const saveUnitMut = useMutation({
@@ -517,7 +544,6 @@ export default function CampusVaultPage() {
     setRClim(false);
     setRPmr(false);
     setRReseau(true);
-    setRoomEditorOpen(true);
   };
 
   const openEditRoomForm = (r: RankedRoom) => {
@@ -537,7 +563,6 @@ export default function CampusVaultPage() {
     setRClim(!!r.equipment?.clim);
     setRPmr(!!r.equipment?.pmr);
     setRReseau(!!r.equipment?.reseau);
-    setRoomEditorOpen(true);
   };
 
   const openNewUserForm = () => {
@@ -588,8 +613,7 @@ export default function CampusVaultPage() {
               onClick={() => {
                 setTab(val);
                 setQ("");
-                setRoomEditorOpen(false);
-                setUnitEditorOpen(false);
+                          setUnitEditorOpen(false);
                 setUserEditorOpen(false);
               }}
               className={`rounded-xl px-3.5 py-1.5 font-medium transition-all ${
@@ -602,63 +626,227 @@ export default function CampusVaultPage() {
         </div>
       </div>
 
-      {/* ================= TAB 1: CLASSROOMS & LABS (FULL INVENTORY & INLINE CRUD) ================= */}
+      {/* ================= TAB 1: CLASSROOMS & LABS (CLEAN 2-COLUMN WORKSPACE) ================= */}
       {tab === "spaces" && (
         <div className="space-y-4 animate-tab-enter text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 rounded-xl border border-white/20 bg-black/25 px-3 py-1.5 w-full sm:w-72">
-              <Search className="size-3.5 text-white/50" />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder={t.searchPh}
-                className="w-full bg-transparent text-xs text-white placeholder:text-white/40 outline-none"
-              />
+          {/* 4 Simple Click-to-Filter Summary Pills */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => { setSpaceStatusFilter(""); setSpacePage(0); }}
+              className={`rounded-2xl border p-3.5 text-start backdrop-blur-2xl transition-colors ${
+                !spaceStatusFilter ? "border-teal-300/60 bg-teal-500/20" : "border-white/20 bg-white/[0.10] hover:bg-white/[0.15]"
+              }`}
+            >
+              <span className="text-[11px] text-white/75">{lang === "fr" ? "Total locaux" : lang === "ar" ? "إجمالي القاعات" : "Total spaces"}</span>
+              <p className="mt-1 font-mono text-xl font-bold text-white">{rooms.length}</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setSpaceStatusFilter(spaceStatusFilter === "disponible" ? "" : "disponible"); setSpacePage(0); }}
+              className={`rounded-2xl border p-3.5 text-start backdrop-blur-2xl transition-colors ${
+                spaceStatusFilter === "disponible" ? "border-emerald-300 bg-emerald-500/25" : "border-white/20 bg-white/[0.10] hover:bg-white/[0.15]"
+              }`}
+            >
+              <span className="text-[11px] text-emerald-100">{lang === "fr" ? "Disponibles" : lang === "ar" ? "متاحة" : "Available"}</span>
+              <p className="mt-1 font-mono text-xl font-bold text-emerald-200">{rooms.filter((r) => r.status === "disponible").length}</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setSpaceStatusFilter(spaceStatusFilter === "maintenance" ? "" : "maintenance"); setSpacePage(0); }}
+              className={`rounded-2xl border p-3.5 text-start backdrop-blur-2xl transition-colors ${
+                spaceStatusFilter === "maintenance" ? "border-rose-300 bg-rose-500/25" : "border-white/20 bg-white/[0.10] hover:bg-white/[0.15]"
+              }`}
+            >
+              <span className="text-[11px] text-rose-100">{lang === "fr" ? "En maintenance" : lang === "ar" ? "في الصيانة" : "Maintenance"}</span>
+              <p className="mt-1 font-mono text-xl font-bold text-rose-200">{rooms.filter((r) => r.status === "maintenance").length}</p>
+            </button>
+            <div className="rounded-2xl border border-white/20 bg-white/[0.10] p-3.5 backdrop-blur-2xl">
+              <span className="text-[11px] text-white/75">{lang === "fr" ? "Capacité totale" : lang === "ar" ? "إجمالي المقاعد" : "Total capacity"}</span>
+              <p className="mt-1 font-mono text-xl font-bold text-teal-200">{fmtNum(rooms.reduce((acc, r) => acc + r.capacity_nom, 0))}</p>
+            </div>
+          </div>
+
+          {/* Clean Filter Toolbar */}
+          <div className="relative z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-white/20 bg-white/[0.12] p-3 backdrop-blur-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2 rounded-xl border border-white/20 bg-black/25 px-3 py-1.5 w-52">
+                <Search className="size-3.5 text-white/60" />
+                <input
+                  value={q}
+                  onChange={(e) => { setQ(e.target.value); setSpacePage(0); }}
+                  placeholder={t.searchPh}
+                  className="w-full bg-transparent text-xs text-white placeholder:text-white/45 outline-none"
+                />
+              </div>
+              <div className="w-44">
+                <GlassSelect
+                  value={spaceTypeFilter}
+                  onChange={(v) => { setSpaceTypeFilter(v); setSpacePage(0); }}
+                  options={[{ value: "", label: lang === "fr" ? "Tous les types" : lang === "ar" ? "كل الأنواع" : "All types" }, ...SPACE_OPTIONS]}
+                />
+              </div>
+              <div className="w-40">
+                <GlassSelect
+                  searchable
+                  value={spaceBldFilter}
+                  onChange={(v) => { setSpaceBldFilter(v); setSpacePage(0); }}
+                  options={spaceBldOptions}
+                />
+              </div>
             </div>
 
             <button
               type="button"
-              onClick={() => {
-                if (roomEditorOpen) {
-                  setRoomEditorOpen(false);
-                  setEditingRoomCode(null);
-                } else {
-                  openNewRoomForm();
-                }
-              }}
+              onClick={openNewRoomForm}
               className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 font-semibold text-[#0B141A] hover:bg-slate-200"
             >
-              {roomEditorOpen ? <X className="size-4" /> : <Plus className="size-4" />}
-              <span>{roomEditorOpen ? t.closeForm : t.addSpace}</span>
+              <Plus className="size-4" />
+              <span>{t.addSpace}</span>
             </button>
           </div>
 
-          {/* Smooth INLINE Classroom Editor Card */}
-          {roomEditorOpen && (
+          {/* 2-Column Layout: Paginated Compact Table (Left) + Sticky Room Editor (Right) */}
+          <div className="grid gap-4 lg:grid-cols-12 items-start">
+            <div className="lg:col-span-8 rounded-2xl border border-white/20 bg-white/[0.11] shadow-[inset_0_1px_1px_rgba(255,255,255,0.28)] backdrop-blur-2xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-start text-xs text-white">
+                  <thead className="border-b border-white/15 bg-black/25 text-white/75 font-mono text-[11px]">
+                    <tr>
+                      <th className="px-3.5 py-3 font-semibold">{t.code}</th>
+                      <th className="px-3 py-3 font-semibold">{t.type}</th>
+                      <th className="px-3 py-3 font-semibold">{t.building}</th>
+                      <th className="px-3 py-3 font-semibold">{t.capacity}</th>
+                      <th className="px-3 py-3 font-semibold">{lang === "fr" ? "Statut" : "Status"}</th>
+                      <th className="px-3.5 py-3 text-end font-semibold">{t.actions}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {pagedRooms.map((r) => {
+                      const isSel = editingRoomCode === r.code;
+                      return (
+                        <tr
+                          key={r.code}
+                          onClick={() => openEditRoomForm(r)}
+                          className={`cursor-pointer transition-colors ${isSel ? "bg-teal-400/20" : "hover:bg-white/[0.06]"}`}
+                        >
+                          <td className="px-3.5 py-2.5">
+                            <div className="font-mono font-bold text-teal-200">{r.code}</div>
+                            <div className="text-[10px] text-white/65 truncate max-w-[140px]">{r.department}</div>
+                          </td>
+                          <td className="px-3 py-2.5 text-white/90">{spaceTypeLabel(r.space_type, lang)}</td>
+                          <td className="px-3 py-2.5 text-white/80">
+                            {r.building_code} · {floorLabel(r.floor, lang)}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono">
+                            {r.capacity_nom}<span className="text-white/55">/{r.capacity_max}</span>
+                          </td>
+                          <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                toggleRoomStatusMut.mutate({
+                                  code: r.code,
+                                  status: r.status === "disponible" ? "maintenance" : "disponible",
+                                })
+                              }
+                              className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                                r.status === "maintenance"
+                                  ? "bg-rose-500/30 text-rose-100 hover:bg-rose-500/45"
+                                  : "bg-emerald-500/25 text-emerald-100 hover:bg-emerald-500/40"
+                              }`}
+                            >
+                              {r.status === "maintenance" ? "maintenance" : "disponible"}
+                            </button>
+                          </td>
+                          <td className="px-3.5 py-2.5 text-end" onClick={(e) => e.stopPropagation()}>
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openEditRoomForm(r)}
+                                className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white"
+                                title={t.edit}
+                              >
+                                <Edit2 className="size-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (window.confirm(`${t.confirmDelete} ${r.code}?`)) {
+                                    deleteRoomMut.mutate(r.code);
+                                  }
+                                }}
+                                className="rounded-lg p-1.5 text-rose-300 hover:bg-rose-500/20"
+                                title={t.delete}
+                              >
+                                <Trash2 className="size-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {pagedRooms.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="py-10 text-center text-white/65">
+                          {lang === "fr" ? "Aucune salle trouvée." : "No rooms found."}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Clean Pagination Footer */}
+              <div className="flex items-center justify-between border-t border-white/15 bg-black/20 px-4 py-2.5 font-mono text-[11px] text-white/75">
+                <span>
+                  {filteredRooms.length} {lang === "fr" ? "salle(s)" : "room(s)"} · Page {safeSpacePage + 1}/{totalSpacePages}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeSpacePage === 0}
+                    onClick={() => setSpacePage((p) => Math.max(0, p - 1))}
+                    className="rounded-lg border border-white/20 bg-white/[0.08] px-2.5 py-1 text-white disabled:opacity-35 hover:bg-white/15"
+                  >
+                    &larr;
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeSpacePage >= totalSpacePages - 1}
+                    onClick={() => setSpacePage((p) => Math.min(totalSpacePages - 1, p + 1))}
+                    className="rounded-lg border border-white/20 bg-white/[0.08] px-2.5 py-1 text-white disabled:opacity-35 hover:bg-white/15"
+                  >
+                    &rarr;
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Sticky Right-Side Room Sheet Editor (SA-02) */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 saveRoomMut.mutate();
               }}
-              className="animate-auth-enter rounded-2xl border border-white/30 bg-white/[0.16] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.4),0_20px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl space-y-4"
+              className="lg:col-span-4 lg:sticky lg:top-20 rounded-2xl border border-white/25 bg-white/[0.14] p-5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),0_20px_50px_rgba(0,0,0,0.3)] backdrop-blur-2xl space-y-3.5"
             >
               <div className="flex items-center justify-between border-b border-white/15 pb-2.5">
                 <h3 className="text-sm font-semibold text-white">
-                  {editingRoomCode ? `${t.editSpace}: ${editingRoomCode}` : t.addSpace}
+                  {editingRoomCode ? `${t.editSpace} · ${editingRoomCode}` : t.addSpace}
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRoomEditorOpen(false);
-                    setEditingRoomCode(null);
-                  }}
-                  className="rounded-lg p-1 text-white/70 hover:bg-white/10 hover:text-white"
-                >
-                  <X className="size-4" />
-                </button>
+                {editingRoomCode && (
+                  <button
+                    type="button"
+                    onClick={openNewRoomForm}
+                    className="rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-teal-200 hover:bg-white/20"
+                  >
+                    + {lang === "fr" ? "Nouvelle" : "New"}
+                  </button>
+                )}
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="mb-1 block text-white/75">{t.code}</label>
                   <input
@@ -667,17 +855,7 @@ export default function CampusVaultPage() {
                     value={rCode}
                     onChange={(e) => setRCode(e.target.value)}
                     placeholder="ELN-44"
-                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono uppercase text-white outline-none disabled:opacity-50"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-white/75">{t.name}</label>
-                  <input
-                    required
-                    value={rName}
-                    onChange={(e) => setRName(e.target.value)}
-                    placeholder="Salle TD ELN-44"
-                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-white outline-none"
+                    className="w-full rounded-xl border border-white/20 bg-black/25 px-3 py-1.5 font-mono uppercase text-white outline-none disabled:opacity-55"
                   />
                 </div>
                 <div>
@@ -686,10 +864,22 @@ export default function CampusVaultPage() {
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-5 items-end">
+              <div>
+                <label className="mb-1 block text-white/75">{t.name}</label>
+                <input
+                  required
+                  value={rName}
+                  onChange={(e) => setRName(e.target.value)}
+                  placeholder="Salle TD ELN-44"
+                  className="w-full rounded-xl border border-white/20 bg-black/25 px-3 py-1.5 text-white outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="mb-1 block text-white/75">{t.building}</label>
                   <GlassSelect
+                    searchable
                     value={rBld}
                     onChange={setRBld}
                     options={buildings.map((b: any) => ({ value: b.code, label: b.code }))}
@@ -700,9 +890,12 @@ export default function CampusVaultPage() {
                   <input
                     value={rDept}
                     onChange={(e) => setRDept(e.target.value)}
-                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-white outline-none"
+                    className="w-full rounded-xl border border-white/20 bg-black/25 px-3 py-1.5 text-white outline-none"
                   />
                 </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2">
                 <div>
                   <label className="mb-1 block text-white/75">{t.floor}</label>
                   <input
@@ -711,148 +904,87 @@ export default function CampusVaultPage() {
                     max={5}
                     value={rFloor}
                     onChange={(e) => setRFloor(Number(e.target.value))}
-                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono text-white outline-none"
+                    className="w-full rounded-xl border border-white/20 bg-black/25 px-2 py-1.5 font-mono text-white outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-white/75">Nom. / Max</label>
-                  <div className="grid grid-cols-2 gap-1">
-                    <input
-                      type="number"
-                      min={1}
-                      value={rNom}
-                      onChange={(e) => setRNom(Number(e.target.value))}
-                      className="rounded-xl border border-white/20 bg-white/[0.08] px-2 py-2 font-mono text-white outline-none"
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      value={rMax}
-                      onChange={(e) => setRMax(Number(e.target.value))}
-                      className="rounded-xl border border-white/20 bg-white/[0.08] px-2 py-2 font-mono text-white outline-none"
-                    />
-                  </div>
+                  <label className="mb-1 block text-white/75">Nom.</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={rNom}
+                    onChange={(e) => setRNom(Number(e.target.value))}
+                    className="w-full rounded-xl border border-white/20 bg-black/25 px-2 py-1.5 font-mono text-white outline-none"
+                  />
                 </div>
                 <div>
-                  <label className="mb-1 block text-white/75">Area (m²)</label>
+                  <label className="mb-1 block text-white/75">Max</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={rMax}
+                    onChange={(e) => setRMax(Number(e.target.value))}
+                    className="w-full rounded-xl border border-white/20 bg-black/25 px-2 py-1.5 font-mono text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-white/75">m²</label>
                   <input
                     type="number"
                     min={10}
                     value={rArea}
                     onChange={(e) => setRArea(Number(e.target.value))}
-                    className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 font-mono text-white outline-none"
+                    className="w-full rounded-xl border border-white/20 bg-black/25 px-2 py-1.5 font-mono text-white outline-none"
                   />
                 </div>
               </div>
 
-              <div className="rounded-xl border border-white/15 bg-black/25 p-3 space-y-2">
-                <span className="block text-white/70">Hardware & Access Equipment:</span>
-                <div className="flex flex-wrap gap-4 text-white/90">
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input type="checkbox" checked={rVp} onChange={(e) => setRVp(e.target.checked)} />
-                    <span>Projector (VP)</span>
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input type="checkbox" checked={rTbi} onChange={(e) => setRTbi(e.target.checked)} />
-                    <span>Smartboard (TBI)</span>
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input type="checkbox" checked={rClim} onChange={(e) => setRClim(e.target.checked)} />
-                    <span>A/C (Clim)</span>
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input type="checkbox" checked={rPmr} onChange={(e) => setRPmr(e.target.checked)} />
-                    <span>PMR Step-Free</span>
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input type="checkbox" checked={rReseau} onChange={(e) => setRReseau(e.target.checked)} />
-                    <span>Ethernet / Wi-Fi</span>
-                  </label>
-                  <select
-                    value={rStatus}
-                    onChange={(e) => setRStatus(e.target.value as "disponible" | "maintenance")}
-                    className="ms-auto rounded-lg border border-white/20 bg-[#12212B] px-2.5 py-1 text-white"
-                  >
-                    <option value="disponible">Disponible</option>
-                    <option value="maintenance">Maintenance</option>
-                  </select>
+              <div className="space-y-2 rounded-xl border border-white/15 bg-black/20 p-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ["VP", rVp, setRVp],
+                      ["TBI", rTbi, setRTbi],
+                      ["Clim", rClim, setRClim],
+                      ["Accès PMR", rPmr, setRPmr],
+                      ["Réseau", rReseau, setRReseau],
+                    ] as const
+                  ).map(([lbl, active, setter]) => (
+                    <button
+                      key={lbl}
+                      type="button"
+                      onClick={() => setter(!active)}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                        active ? "border-white bg-white text-[#0B141A] font-semibold" : "border-white/20 bg-white/[0.06] text-white/75"
+                      }`}
+                    >
+                      {active ? "✓ " : ""}{lbl}
+                    </button>
+                  ))}
                 </div>
+
+                <select
+                  value={rStatus}
+                  onChange={(e) => setRStatus(e.target.value as "disponible" | "maintenance")}
+                  className="w-full rounded-xl border border-white/20 bg-[#12212B] px-3 py-1.5 text-white"
+                >
+                  <option value="disponible">Statut : Disponible</option>
+                  <option value="maintenance">Statut : Maintenance</option>
+                </select>
               </div>
 
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRoomEditorOpen(false);
-                    setEditingRoomCode(null);
-                  }}
-                  className="rounded-xl border border-white/20 px-4 py-2 text-white/80"
-                >
-                  {t.closeForm}
-                </button>
-                <button
-                  type="submit"
-                  disabled={saveRoomMut.isPending}
-                  className="rounded-xl bg-white px-5 py-2 font-semibold text-[#0B141A] hover:bg-slate-200"
-                >
-                  {saveRoomMut.isPending ? "Saving..." : editingRoomCode ? "Update Room" : t.addSpace}
-                </button>
-              </div>
+              <button
+                type="submit"
+                disabled={saveRoomMut.isPending}
+                className="w-full rounded-xl bg-white py-2.5 font-semibold text-[#0B141A] hover:bg-slate-200 disabled:opacity-50"
+              >
+                {saveRoomMut.isPending
+                  ? "..."
+                  : editingRoomCode
+                  ? lang === "fr" ? "Mettre à jour la fiche" : "Update Room"
+                  : t.addSpace}
+              </button>
             </form>
-          )}
-
-          <div className="rounded-2xl border border-white/20 bg-white/[0.11] shadow-[inset_0_1px_1px_rgba(255,255,255,0.28)] backdrop-blur-2xl overflow-x-auto">
-            <table className="w-full text-start text-xs text-white">
-              <thead className="border-b border-white/15 bg-black/25 text-white/70 font-mono text-[11px]">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">{t.code}</th>
-                  <th className="px-4 py-3 font-semibold">{t.type}</th>
-                  <th className="px-4 py-3 font-semibold">{t.building}</th>
-                  <th className="px-4 py-3 font-semibold">{t.capacity}</th>
-                  <th className="px-4 py-3 font-semibold">{t.department}</th>
-                  <th className="px-4 py-3 text-end font-semibold">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/10">
-                {filteredRooms.slice(0, 80).map((r) => (
-                  <tr key={r.code} className="hover:bg-white/[0.05] transition-colors">
-                    <td className="px-4 py-3 font-mono font-bold text-teal-200">{r.code}</td>
-                    <td className="px-4 py-3">{spaceTypeLabel(r.space_type, lang)}</td>
-                    <td className="px-4 py-3 text-white/80">
-                      {buildingLabel(r.building_code, lang)} · {floorLabel(r.floor, lang)}
-                    </td>
-                    <td className="px-4 py-3 font-mono">
-                      {r.capacity_nom} / {r.capacity_max}
-                    </td>
-                    <td className="px-4 py-3 text-white/85">{r.department}</td>
-                    <td className="px-4 py-3 text-end">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditRoomForm(r)}
-                          className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white"
-                          title={t.edit}
-                        >
-                          <Edit2 className="size-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (window.confirm(`${t.confirmDelete} ${r.code}?`)) {
-                              deleteRoomMut.mutate(r.code);
-                            }
-                          }}
-                          className="rounded-lg p-1.5 text-rose-300 hover:bg-rose-500/20"
-                          title={t.delete}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
         </div>
       )}
